@@ -1,4 +1,5 @@
 # type: ignore
+import os
 import re
 import csv
 import json
@@ -10,18 +11,23 @@ from botocore.client import Config
 from botocore.exceptions import ClientError
 
 
-ECS_REGION = 'us-west-2'
-ECS_CLUSTER = 'codfreq-runner'
-ECS_TASK_DEFINITION = 'codfreq-runner'
+# The settings come from the CDK stack. The defaults are those of the function
+# that was created with init_lambda.sh, which has no environment variables.
+ECS_REGION = os.environ.get('ECS_REGION', 'us-west-2')
+ECS_CLUSTER = os.environ.get('ECS_CLUSTER', 'codfreq-runner')
+ECS_TASK_DEFINITION = os.environ.get('ECS_TASK_DEFINITION', 'codfreq-runner')
+ECS_CONTAINER = os.environ.get('ECS_CONTAINER', 'codfreq-runner')
+ECS_LOG_GROUP = os.environ.get('ECS_LOG_GROUP', '/ecs/codfreq-runner')
 ECS_NETWORK_CONFIG = {
     'awsvpcConfiguration': {
-        'subnets': [
-            'subnet-02f7aeefbe32139e6',
-            'subnet-0d99ba6fe930466bc'
-        ],
-        'securityGroups': [
+        'subnets': os.environ.get(
+            'ECS_SUBNETS',
+            'subnet-02f7aeefbe32139e6,subnet-0d99ba6fe930466bc'
+        ).split(','),
+        'securityGroups': os.environ.get(
+            'ECS_SECURITY_GROUPS',
             'sg-0ab407848018a5604'
-        ],
+        ).split(','),
         'assignPublicIp': 'ENABLED'
     }
 }
@@ -29,7 +35,7 @@ EXPIRATION = timedelta(days=7)
 LOG_DELAY = timedelta(minutes=2)
 
 
-S3_BUCKET = 'codfreq-assets.hivdb.org'
+S3_BUCKET = os.environ.get('S3_BUCKET', 'codfreq-assets.hivdb.org')
 S3 = boto3.client('s3', config=Config(signature_version='s3v4'))
 ECS = boto3.client('ecs', region_name=ECS_REGION)
 LOGS = boto3.client('logs', region_name=ECS_REGION)
@@ -482,8 +488,10 @@ def fetch_runner_logs(request):
     for task_id, stime in zip(ecs_task_ids, start_time):
         events = []
         kw = dict(
-            logGroupName='/ecs/{}'.format(ECS_TASK_DEFINITION),
-            logStreamName='ecs/{}'.format(task_id),
+            logGroupName=ECS_LOG_GROUP,
+            # the task ID follows the name of the cluster
+            logStreamName='ecs/{}/{}'.format(
+                ECS_CONTAINER, task_id.rsplit('/', 1)[-1]),
             startTime=stime, limit=limit)
         done = False
         while True:
@@ -611,7 +619,7 @@ def trigger_runner(request):
             networkConfiguration=ECS_NETWORK_CONFIG,
             overrides={
                 'containerOverrides': [{
-                    'name': 'codfreq-runner',
+                    'name': ECS_CONTAINER,
                     'command': [
                         'bin/align-all-s3',
                         '-r', profile,

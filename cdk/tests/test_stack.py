@@ -1,0 +1,131 @@
+"""The templates that ``cdk deploy`` would send to AWS."""
+
+import ast
+import json
+from pathlib import Path
+
+import aws_cdk as cdk
+import pytest
+from aws_cdk.assertions import Match, Template
+
+from settings import ENVIRONMENTS, load_settings
+from stack import CONTROLLER, CodFreqStack
+
+NAMES = sorted(path.stem for path in ENVIRONMENTS.glob('*.toml'))
+
+
+@pytest.fixture(scope='module', params=NAMES)
+def template(request: pytest.FixtureRequest) -> Template:
+    settings = load_settings(request.param)
+    return Template.from_stack(CodFreqStack(cdk.App(), 'Stack', settings))
+
+
+def get_environment(template: Template) -> dict[str, object]:
+    (function,) = template.find_resources('AWS::Lambda::Function').values()
+    environment: dict[str, object] = function['Properties']['Environment']['Variables']
+    return environment
+
+
+def test_nothing_shared_is_created(template: Template) -> None:
+    """Deleting the stack must not touch data or the network"""
+    services = {one['Type'].split('::')[1] for one in template.to_json()['Resources'].values()}
+    assert services == {'ApiGateway', 'ECS', 'IAM', 'Lambda', 'Logs'}
+    template.resource_count_is('AWS::ECS::Cluster', 0)
+
+
+def test_controller_gets_its_settings(template: Template) -> None:
+    """Every variable that main.py reads is set, and no other"""
+    tree = ast.parse((CONTROLLER / 'main.py').read_text())
+    names = {
+        node.args[0].value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and ast.unparse(node.func) == 'os.environ.get'
+        if isinstance(node.args[0], ast.Constant)
+    }
+    assert names and names == get_environment(template).keys()
+
+
+def test_controller_finds_the_runner(template: Template) -> None:
+    environment = get_environment(template)
+    ((task_id, task),) = template.find_resources('AWS::ECS::TaskDefinition').items()
+    (container,) = task['Properties']['ContainerDefinitions']
+    assert environment['ECS_TASK_DEFINITION'] == {'Ref': task_id}
+    assert environment['ECS_CONTAINER'] == container['Name']
+    options = container['LogConfiguration']['Options']
+    assert environment['ECS_LOG_GROUP'] == options['awslogs-group']
+    assert options['awslogs-stream-prefix'] == 'ecs'
+    assert {'Name': 'CODFREQ_BUCKET', 'Value': environment['S3_BUCKET']} in container['Environment']
+
+
+def test_permissions(template: Template) -> None:
+    statements = [
+        statement
+        for policy in template.find_resources('AWS::IAM::Policy').values()
+        for statement in policy['Properties']['PolicyDocument']['Statement']
+    ]
+    actions: set[str] = set()
+    for statement in statements:
+        names = statement['Action']
+        names = [names] if isinstance(names, str) else names
+        actions.update(names)
+        if names != ['ecr:GetAuthorizationToken']:
+            assert statement['Resource'] != '*', statement
+    assert not [one for one in actions if '*' in one or 'Delete' in one]
+    needed = {'ecs:RunTask', 'ecs:DescribeTasks', 'iam:PassRole', 'logs:GetLogEvents'}
+    assert needed | {'s3:ListBucket', 's3:GetObject', 's3:PutObject'} <= actions
+
+
+def test_browser_can_read_errors(template: Template) -> None:
+    template.has_resource_properties('AWS::ApiGateway::Method', {'HttpMethod': 'OPTIONS'})
+    template.resource_properties_count_is(
+        'AWS::ApiGateway::GatewayResponse',
+        {'ResponseParameters': Match.object_like({'gatewayresponse.header.Access-Control-Allow-Origin': "'*'"})},
+        2,
+    )
+
+
+def test_environments_can_exist_together() -> None:
+    """Names of resources must differ, both use the same account"""
+    names: list[set[str]] = []
+    for one in NAMES:
+        resources = Template.from_stack(CodFreqStack(cdk.App(), 'Stack', load_settings(one))).to_json()['Resources']
+        keys = ('FunctionName', 'LogGroupName', 'Family', 'Name')
+        values = [resource.get('Properties', {}).get(key) for resource in resources.values() for key in keys]
+        names.append({value for value in values if isinstance(value, str)})
+    assert len(names) == 2 and all(names) and not names[0] & names[1]
+
+
+def test_production_is_protected() -> None:
+    stack = CodFreqStack(cdk.App(), 'Stack', load_settings('prod'))
+    assert stack.termination_protection
+    Template.from_stack(stack).all_resources('AWS::Logs::LogGroup', {'DeletionPolicy': 'Retain'})
+
+
+def test_overrides() -> None:
+    values = {'image_tag': 'v2', 'runner_cpu': '8192', 'subnets': 'a,b', 'protect': 'true'}
+    settings = load_settings('staging', values.get)
+    assert (settings.image_tag, settings.runner_cpu) == ('v2', 8192)
+    assert (settings.subnets, settings.protect) == (['a', 'b'], True)
+    template = Template.from_stack(CodFreqStack(cdk.App(), 'Stack', settings))
+    assert '/codfreq-runner:v2' in json.dumps(template.to_json())
+
+
+@pytest.mark.parametrize(
+    'key, value', [('runner_disk', '20'), ('runner_cpu', 'many'), ('protect', 'yes'), ('image_tag', '')]
+)
+def test_invalid_overrides(key: str, value: str) -> None:
+    with pytest.raises(ValueError):
+        load_settings('staging', {key: value}.get)
+
+
+def test_invalid_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(ValueError, match='use one of prod, staging'):
+        load_settings('production')
+    text = (ENVIRONMENTS / 'staging.toml').read_text()
+    (tmp_path / 'a.toml').write_text(text + 'colour = "red"\n')
+    (tmp_path / 'b.toml').write_text(text.replace('image_tag = "latest"\n', ''))
+    monkeypatch.setattr('settings.ENVIRONMENTS', tmp_path)
+    with pytest.raises(ValueError, match='colour'):
+        load_settings('a')
+    with pytest.raises(ValueError, match='image_tag'):
+        load_settings('b')

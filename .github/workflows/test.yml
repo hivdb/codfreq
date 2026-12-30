@@ -35,6 +35,17 @@ jobs:
           export PATH="$PATH:$HOME/micromamba/envs/programs/bin"
           .venv/bin/python -m pytest -m 'not pipeline'
 
+  cdk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v9.0.0
+      - run: make cdk-test
+      # Needs no AWS account
+      - run: make cdk-synth ENV=staging ARGS=--quiet
+      - run: make cdk-synth ENV=prod ARGS=--quiet
+
   image:
     runs-on: ubuntu-latest
     timeout-minutes: 40

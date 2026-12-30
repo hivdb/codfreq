@@ -41,4 +41,12 @@ debug-runner:
 deploy-profiles:
 	@aws s3 sync profiles s3://codfreq-assets.hivdb.org/profiles --delete
 
-.PHONY: install-dev test login-ecr *-runner *-controller deploy-profiles
+# For example: make cdk-deploy ENV=staging ARGS="-c image_tag=v0.4.0"
+cdk-%:
+	@test -n "$(ENV)" || (echo "Choose an environment: ENV=staging or ENV=prod"; exit 1)
+	@cd cdk && npx --yes aws-cdk@2 $* -c env=$(ENV) $(ARGS)
+
+cdk-test:
+	@cd cdk && uv run --locked pytest && uv run --locked mypy
+
+.PHONY: cdk-test install-dev test login-ecr *-runner *-controller deploy-profiles

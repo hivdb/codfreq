@@ -64,7 +64,8 @@ class ECS:
         self.is_allowed = True
         self.asked: list[str] = []
 
-    def run_task(self, overrides: dict, **_: str) -> dict:
+    def run_task(self, overrides: dict, **options: dict) -> dict:
+        self.options = options
         self.commands.append(overrides['containerOverrides'][0]['command'])
         return {'tasks': [{'taskArn': f'arn:aws:ecs:us-west-2:1:task/cluster/{len(self.commands)}'}]}
 
@@ -82,11 +83,12 @@ class Logs:
         self.streams: dict[str, list[dict]] = {}
 
     def write(self, task: int, *messages: str | dict) -> None:
-        stream = self.streams.setdefault(f'ecs/cluster/{task}', [])
+        stream = self.streams.setdefault(f'ecs/codfreq-runner/{task}', [])
         for one in messages:
             stream.append({'message': one if isinstance(one, str) else json.dumps(one), 'timestamp': len(stream) + 1})
 
-    def get_log_events(self, logStreamName: str, startTime: int, **_: str | int) -> dict:
+    def get_log_events(self, logGroupName: str, logStreamName: str, startTime: int, **_: str | int) -> dict:
+        self.group = logGroupName
         if logStreamName not in self.streams:
             raise ResourceNotFoundException
         events = [one for one in self.streams[logStreamName] if one['timestamp'] >= startTime]
@@ -212,6 +214,25 @@ def test_runner_is_not_dead(site: Site) -> None:
     site.ecs.state = stopped(3, 1)
     site.ecs.is_allowed = False
     assert site.poll()[0] == 200
+
+
+def test_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The function that was made without CDK has no settings and must work as before"""
+    site = Site(monkeypatch).start()
+    site.poll()
+    network = site.ecs.options['networkConfiguration']['awsvpcConfiguration']
+    assert (site.ecs.options['cluster'], site.logs.group) == ('codfreq-runner', '/ecs/codfreq-runner')
+    assert (len(network['subnets']), len(network['securityGroups'])) == (2, 1)
+    settings = {'ECS_CLUSTER': 'other', 'ECS_TASK_DEFINITION': 'arn:task:7', 'ECS_LOG_GROUP': '/ecs/new'}
+    settings.update({'ECS_SUBNETS': 'a,b,c', 'ECS_SECURITY_GROUPS': 'd', 'ECS_CONTAINER': 'one'})
+    for name, value in settings.items():
+        monkeypatch.setenv(name, value)
+    site = Site(monkeypatch).start()
+    site.poll()
+    options = site.ecs.options
+    assert (options['cluster'], options['taskDefinition'], site.logs.group) == ('other', 'arn:task:7', '/ecs/new')
+    network = options['networkConfiguration']['awsvpcConfiguration']
+    assert (network['subnets'], network['securityGroups']) == (['a', 'b', 'c'], ['d'])
 
 
 def test_unknown_task(site: Site) -> None:

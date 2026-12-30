@@ -1,0 +1,16 @@
+# A second controller and runner beside the production ones, for tests. It uses
+# the same bucket: every task has its own random key.
+account = "931437602538"
+region = "us-west-2"
+name_prefix = "CodFreqStaging"
+bucket = "codfreq-assets.hivdb.org"
+cluster = "codfreq-runner"
+subnets = ["subnet-02f7aeefbe32139e6", "subnet-0d99ba6fe930466bc"]
+security_groups = ["sg-0ab407848018a5604"]
+image_repository = "hivdb/codfreq-runner"
+image_tag = "latest"
+# Compare with the current task definition, see README.md
+runner_cpu = 4096
+runner_memory = 16384
+runner_disk = 50
+log_retention_days = 30

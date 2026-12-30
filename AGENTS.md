@@ -7,6 +7,7 @@ This repo uses automation agents (local or CI) to keep code healthy and consiste
 - **Python**: use **Python 3.13**, also in the `Dockerfile` and CI.
 - **Static checks**: enforce `mypy` and `flake8` on all tracked Python files.
 - **Tests**: run `pytest`. Never renew the expected codon counts in `tests/regression` to make a failing test pass. Renew them only for a wanted change, after reviewing every difference (see `tests/regression/generate.py`).
+- **Deployment**: `cdk/` has its own environment and tests (`make cdk-test`), see `cdk/README.md`.
 - **Docs**: use **Sphinx docstring style**. When you touch a file, add/refresh docstrings.
 - **Dependencies**: keep them up to date with minimal, safe upgrades.
 - **Changes**: when you touch code, you also add/update tests.
