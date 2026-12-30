@@ -1,16 +1,19 @@
 """Create the expected results of the regression tests.
 
-Run it only with a released version, never with the code under test::
+Run it only after a change of the codon counts that was reviewed, never to make
+a failing test pass::
 
     python -m tests.regression.generate
 
-The present results come from commit d853e2e, compiled with Cython 0.29.35 and
-installed with the versions in its ``requirements.txt`` (post-align cb28b83) on
-Python 3.11. The programs had the versions of the ``Dockerfile``: fastp 0.23.4,
-minimap2 2.26, samtools 1.17, ivar 1.4.2 and cutadapt 4.4.
+The results of commit d853e2e, which aligned only the consensus codons, are in
+the Git history. The present results come from the first version that aligns
+the codons of each read (codfreq 0.3.0, post-align 0.2.0), on Python 3.13. All
+differences between the two were reviewed. The programs have the versions of
+the ``Dockerfile``: fastp 0.23.4, minimap2 2.26, samtools 1.17, ivar 1.4.2 and
+cutadapt 5.2.
 
 ``data/*.sam.xz`` are random reads of the public SRA runs in ``READ_SETS``,
-aligned by the same version of this pipeline.
+aligned by the pipeline of commit d853e2e.
 Names and tags of the reads were removed. ``data/fastq`` has read pairs of
 three of the runs.
 """

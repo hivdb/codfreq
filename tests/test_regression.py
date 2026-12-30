@@ -1,4 +1,4 @@
-"""Compare the codon counts with those of the released version.
+"""Compare the codon counts with the expected results.
 
 The expected results are described in ``tests/regression/generate.py``.
 """

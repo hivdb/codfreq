@@ -31,7 +31,9 @@ jobs:
           python -c "import codfreq.sam2codfreq as m; assert m.__file__.endswith('.so'), m.__file__"
           python -m pytest "$GITHUB_WORKSPACE/tests" --import-mode=importlib -ra
       - name: Test the source code
-        run: .venv/bin/python -m pytest -m 'not pipeline'
+        run: |
+          export PATH="$PATH:$HOME/micromamba/envs/programs/bin"
+          .venv/bin/python -m pytest -m 'not pipeline'
 
   image:
     runs-on: ubuntu-latest
