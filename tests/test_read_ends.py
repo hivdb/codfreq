@@ -42,8 +42,11 @@ def test_frequency_of_an_insertion(wild_type: int, tmp_path: Path) -> None:
     add_end(sam, ref, 'AGTT', 10)
     codons, total = count(sam, tmp_path)
     codon = ref[RT69 - 3:RT69]
-    assert total == 70 + wild_type
-    assert codons == Counter({f'{codon}AGTTCT': 70, codon: wild_type})
+    # four bases show that a read has no insertion, but not all of the insertion
+    without = wild_type + wild_type // 6
+    assert total == 70 + without
+    assert codons == Counter({f'{codon}AGTTCT': 70, codon: without})
+    assert abs(70 / total - 80 / (80 + without)) < 0.04
 
 
 def test_second_insertion_nearby(tmp_path: Path) -> None:

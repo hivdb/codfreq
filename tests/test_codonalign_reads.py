@@ -182,7 +182,7 @@ def test_default_settings() -> None:
     assert command[command.index('--min-gap-distance') + 1] == '30'
     assert command[command.index('--window-size') + 1] == '10'
     assert '--keep-frameshifts' in command
-    assert '--realign-ends' in command
+    assert '--compare-reads' in command
 
 
 def test_failures_are_reported(tmp_path: Path) -> None:
