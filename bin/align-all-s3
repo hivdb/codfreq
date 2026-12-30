@@ -3,6 +3,21 @@
 set -e
 
 cd $(dirname $0)/..
+
+on_exit() {
+    local code=$?
+    # The website waits for the operation "done" or "error". It shows the first
+    # error, so this one only counts if nothing else explained what is wrong.
+    if [ $code -ne 0 ]; then
+        echo '{"op": "error", "message": "The CodFreq runner stopped unexpectedly."}'
+    fi
+    if [ -n "$tmpdir" ]; then
+        rm -rf "$tmpdir"
+    fi
+    exit $code
+}
+trap on_exit EXIT
+
 S3_BUCKET="s3://codfreq-assets.hivdb.org"
 
 
@@ -69,7 +84,6 @@ fi
 
 
 tmpdir=$(mktemp -d)
-trap "rm -rf $tmpdir" EXIT
 mkdir -p /tmp/profiles
 
 fetch_profile $PROFILE /tmp/profiles/$PROFILE
