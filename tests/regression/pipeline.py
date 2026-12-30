@@ -3,6 +3,7 @@
 import gzip
 import json
 import lzma
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -28,7 +29,13 @@ PIPELINES: dict[str, tuple[str, str, int, list[str]]] = {
 }
 
 
+# Test this Docker image instead of the installed programs
+IMAGE = os.environ.get('CODFREQ_IMAGE')
+
+
 def missing_programs() -> list[str]:
+    if IMAGE:
+        return []
     return [name for name in PROGRAMS if shutil.which(name) is None]
 
 
@@ -50,15 +57,19 @@ def prepare(name: str, workdir: Path) -> Path:
 def run_pipeline(name: str, workdir: Path) -> str:
     """Return the content of the .codfreq.gz file."""
     profile = prepare(name, workdir)
-    # The script changes to its parent folder, where fastp writes its reports
-    app = workdir / 'app' / 'bin'
-    app.mkdir(parents=True)
-    script = shutil.copy(SCRIPT, app)
-    subprocess.run(
-        ['bash', script, '-r', str(profile), '-d', str(workdir)],
-        check=True,
-        capture_output=True,
-    )
+    command: list[str]
+    if IMAGE:
+        # like bin-wrapper/align-all-docker
+        command = ['docker', 'run', '--rm']
+        command += ['--mount', f'type=bind,source={profile},target=/tmp/profile.json']
+        command += ['--mount', f'type=bind,source={workdir},target=/fastqfiles']
+        command += [IMAGE, 'bin/align-all-local', '-r', '/tmp/profile.json', '-d', '/fastqfiles']
+    else:
+        # The script changes to its parent folder, where fastp writes its reports
+        app = workdir / 'app' / 'bin'
+        app.mkdir(parents=True)
+        command = ['bash', shutil.copy(SCRIPT, app), '-r', str(profile), '-d', str(workdir)]
+    subprocess.run(command, check=True, capture_output=True)
     (output,) = workdir.glob('*.codfreq.gz')
     with gzip.open(output, 'rt', encoding='utf-8-sig', newline='') as fp:
         return fp.read()

@@ -1,6 +1,77 @@
 [build-system]
-requires = ["setuptools", "wheel", "cython"]
-build-backend = "setuptools.build_meta:__legacy__"
+requires = ["setuptools>=77", "cython>=3.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "codfreq"
+version = "0.3.0"
+description = "Create codon frequency tables from the FASTQ files of virus sequencing."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.13"
+authors = [
+    {name = "Philip Tzou"},
+    {name = "HIVDB Team", email = "hivdbteam@lists.stanford.edu"},
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
+dependencies = [
+    "click>=8.1",
+    "cutadapt>=5.0",
+    "cython>=3.1",
+    "more-itertools>=10.0",
+    "post-align>=0.2.0",
+    "pysam>=0.23",
+    "tqdm>=4.65",
+]
+
+[project.scripts]
+fastq2codfreq = "codfreq.align:align_cmd"
+compress-codfreq = "codfreq.compress_codfreq:compress_codfreq"
+make-response = "codfreq.make_response:make_response"
+
+[project.urls]
+Homepage = "https://github.com/hivdb/codfreq"
+
+[dependency-groups]
+dev = [
+    "flake8",
+    "mypy",
+    "pytest",
+]
+
+[tool.setuptools]
+packages = ["codfreq", "codfreq.cmdwrappers"]
+
+[tool.setuptools.package-data]
+codfreq = ["py.typed"]
+
+# Compile the extensions again after a change in one of these files
+[tool.uv]
+cache-keys = [
+    {file = "pyproject.toml"},
+    {file = "setup.py"},
+    {file = "codfreq/**/*.py"},
+]
+
+[tool.mypy]
+python_version = "3.13"
+warn_return_any = true
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_no_return = true
+warn_unreachable = true
+disallow_untyped_calls = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+check_untyped_defs = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
