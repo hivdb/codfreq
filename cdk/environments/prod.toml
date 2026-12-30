@@ -9,9 +9,9 @@ subnets = ["subnet-02f7aeefbe32139e6", "subnet-0d99ba6fe930466bc"]
 security_groups = ["sg-0ab407848018a5604"]
 image_repository = "hivdb/codfreq-runner"
 image_tag = "latest"
-# Like the task definition codfreq-runner:5, whose disk has the default of 20 GiB
+# CPU and memory like the task definition codfreq-runner:5; its disk has only 20 GiB
 runner_cpu = 4096
 runner_memory = 12288
-runner_disk = 21
+runner_disk = 100
 log_retention_days = 30
 protect = true
