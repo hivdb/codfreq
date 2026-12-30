@@ -137,7 +137,8 @@ explanation of these options.
 If the adapter sequence is not given, fastp searches for it. This search is
 skipped if a single-end file has reads longer than 2,000 bases (PacBio or
 Nanopore, checked in the first 262,144 reads), because it is made for short reads
-and can use up all memory. Adapters that you specify are always trimmed.
+and can use up all memory. The program prints a warning in this case. Adapters
+that you specify are always trimmed.
 
 To apply your customized settings, make a `fastp-config.json` file and save it
 under the same folder that includes FASTQ files. You can also disable adapter

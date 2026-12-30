@@ -60,6 +60,27 @@ def has_long_reads(path: str) -> bool:
         return False
 
 
+def skip_adapter_search(
+    fastq1in: str,
+    fastq2in: Optional[str],
+    config: FASTPConfig
+) -> bool:
+    """Tell if fastp must not search for the adapter.
+
+    The search for an unknown adapter is made for short reads. A single long
+    read with a repeat such as GTGTGT... can use more than 13 GB of memory.
+
+    :param fastq1in: path of the (first) FASTQ file
+    :param fastq2in: path of the second FASTQ file of a pair
+    :param config: the options of the user
+    """
+    return (
+        not config.get('disable_adapter_trimming') and
+        not fastq2in and
+        config.get('adapter_sequence') in (None, '', 'auto') and
+        has_long_reads(fastq1in))
+
+
 def fastp(
     fastq1in: str,
     fastq2in: Optional[str],
@@ -113,14 +134,6 @@ def fastp(
         if length_limit is not None:
             command.extend(['--length_limit', str(length_limit)])
     if disable_adapter_trimming:
-        command.append('-A')
-    elif (
-        not fastq2in and
-        adapter_sequence in (None, '', 'auto') and
-        has_long_reads(fastq1in)
-    ):
-        # The search for an unknown adapter is made for short reads. A single
-        # long read with a repeat such as GTGTGT... can use more than 13 GB.
         command.append('-A')
     else:
         if adapter_sequence:

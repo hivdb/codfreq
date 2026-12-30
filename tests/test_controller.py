@@ -158,6 +158,24 @@ def test_success(site: Site) -> None:
     assert (status, answer['location']) == (302, f'tasks/{site.key}/response.json')
 
 
+def test_log_of_a_finished_task(site: Site) -> None:
+    """The page of the results still shows the warnings after a reload"""
+    warning = {'op': 'warning', 'message': 'adapter trimming was skipped'}
+    site.start()
+    site.logs.write(1, warning, {'op': 'done'})
+    first = site.poll()[1]
+    saved = site.s3.objects[f'tasks/{site.key}/taskmeta.json']
+    status, second = site.poll()
+    assert (status, second['status']) == (200, 'success')
+    assert second['taskEvents'] == first['taskEvents']
+    assert second['lastUpdatedAt'] == first['lastUpdatedAt']
+    # also when the log is deleted
+    site.logs.streams.clear()
+    status, answer = site.poll()
+    assert (status, answer['status'], answer['taskEvents'][0]['events']) == (200, 'success', [])
+    assert site.s3.objects[f'tasks/{site.key}/taskmeta.json'] == saved
+
+
 def test_error_of_the_runner(site: Site) -> None:
     site.start(runners=2)
     site.logs.write(1, {'op': 'done'})

@@ -243,6 +243,14 @@ def find_paired_fastqs(
         yield from complete_paired_fastqs(pairinfo_list, workdir)
 
 
+def warn(message: str, log_format: str) -> None:
+    """Tell the user about something that was not done as asked."""
+    if log_format == 'text':
+        click.echo('Warning: ' + message, err=True)
+    else:
+        click.echo(json.dumps({'op': 'warning', 'message': message}))
+
+
 def fastp_preprocess(
     paired_fastq: PairedFASTQ,
     fastp_config: fastp.FASTPConfig,
@@ -270,6 +278,13 @@ def fastp_preprocess(
         ),
         'n': 1
     }
+    if fastp.skip_adapter_search(*paired_fastq['pair'], fastp_config):
+        fastp_config = {**fastp_config, 'disable_adapter_trimming': True}
+        warn(
+            '{}: adapter trimming was skipped, because the file has reads '
+            'longer than {:,} bases and no adapter sequence was given.'.format(
+                os.path.basename(paired_fastq['name']), fastp.LONG_READ),
+            log_format)
     try:
         fastp.fastp(
             paired_fastq['pair'][0],

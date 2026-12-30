@@ -16,7 +16,7 @@ from click.testing import CliRunner, Result
 
 from codfreq.align import align_cmd
 from codfreq.cmdwrappers.base import execute
-from codfreq.cmdwrappers.fastp import fastp, has_long_reads
+from codfreq.cmdwrappers.fastp import has_long_reads
 from codfreq.cmdwrappers.minimap2 import minimap2_align
 from codfreq.errors import CodFreqError, CommandError, explain_fastp_error, find_fastq_problem
 
@@ -150,13 +150,25 @@ def test_messages_of_the_command(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 def test_no_search_for_adapters_in_long_reads(
     length: int, files: int, config: dict, is_searched: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    put_program('fastp', f'echo "$@" > {tmp_path}/options', tmp_path, monkeypatch)
-    paths = [tmp_path / f'a_{num}.fastq' for num in range(files)]
-    for path in paths:
-        path.write_bytes(GOOD + b'\n'.join([b'@long', b'G' * length, b'+', b'I' * length, b'']))
-    fastp(str(paths[0]), str(paths[1]) if files == 2 else None, str(tmp_path / 'out.fastq.gz'), **config)
+    # fastp does nothing, the run ends when its output is missing
+    put_program('fastp', f'echo "$@" > {tmp_path}/options; exit 1', tmp_path, monkeypatch)
+    workdir = tmp_path / 'reads'
+    workdir.mkdir()
+    for num in range(files):
+        long_read = b'\n'.join([b'@long', b'G' * length, b'+', b'I' * length, b''])
+        (workdir / f'a_{num + 1}.fastq').write_bytes(GOOD + long_read)
+    (workdir / 'fastp-config.json').write_text(json.dumps(config))
+    result = run(workdir, '--log-format', 'json')
+    events = [json.loads(line) for line in result.stdout.splitlines()]
+    warnings = [event['message'] for event in events if event['op'] == 'warning']
     options = (tmp_path / 'options').read_text().split()
     assert ('-A' not in options) == is_searched
+    # the user is told if this was not the choice of the user
+    if is_searched or config.get('disable_adapter_trimming'):
+        assert not warnings
+    else:
+        assert len(warnings) == 1 and 'adapter trimming was skipped' in warnings[0]
+        assert 'Warning: ' + warnings[0] in run(workdir).stderr
 
 
 def test_damaged_file_is_left_to_fastp(tmp_path: Path) -> None:
