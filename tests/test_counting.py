@@ -2,6 +2,7 @@
 
 import csv
 import io
+import tracemalloc
 from array import array
 from collections import defaultdict
 from pathlib import Path
@@ -11,6 +12,7 @@ import pytest
 
 from codfreq.posnas import iter_single_read_posnas
 from codfreq.sam2codfreq import sam2codfreq
+from codfreq.sam2consensus import sam2consensus
 from codfreq.samfile_helper import chunked_samfile
 
 from .regression.common import READ_SETS, load_profile, load_xz, main_reference, run_sam
@@ -130,3 +132,26 @@ def test_chunk_size_does_not_change_the_counts(tmp_path: Path) -> None:
         for size in (13, 100, 25000)
     ]
     assert others == [first, first]
+
+
+def test_memory_of_the_consensus(tmp_path: Path) -> None:
+    """With all reads in memory, 22,000 long reads needed more than 12 GB"""
+    path = str(tmp_path / 'a.bam')
+    size, num_reads = 2_000, 200
+    header = {'HD': {'VN': '1.6', 'SO': 'coordinate'}, 'SQ': [{'SN': 'ref', 'LN': size}]}
+    with pysam.AlignmentFile(path, 'wb', header=header) as bam:
+        for index in range(num_reads):
+            read = pysam.AlignedSegment(bam.header)
+            read.query_name = f'read{index}'
+            read.query_sequence = 'ACGT' * (size // 4)
+            read.query_qualities = pysam.qualitystring_to_array('I' * size)
+            read.reference_id = read.reference_start = 0
+            read.cigarstring = f'{size}M'
+            bam.write(read)
+    pysam.index(path)
+    tracemalloc.start()
+    region = sam2consensus(path, {'name': 'a', 'fromFragment': 'ref', 'refStart': 3, 'refEnd': size})
+    _, peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    assert region['consensus'] == 'GT' + 'ACGT' * (size // 4 - 1)
+    assert peak < 5_000_000
