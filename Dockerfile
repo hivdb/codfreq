@@ -43,7 +43,7 @@ FROM builder AS ivar_builder
 RUN apk add automake autoconf
 COPY --from=htslib_builder /usr/local/htslib/ /usr/local/htslib/
 ARG IVAR_VERSION=1.4.2
-# GCC 15 refuses an unused function of ivar 1.4.2 without -fpermissive
+# ivar 1.4.2 forgets to include cstdint, which newer GCC versions need
 RUN wget -O /tmp/ivar.tar.gz https://github.com/andersen-lab/ivar/archive/refs/tags/v${IVAR_VERSION}.tar.gz
 RUN tar -xzC /tmp -f /tmp/ivar.tar.gz
 RUN export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/usr/local/htslib/lib && \
@@ -53,7 +53,7 @@ RUN export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/usr/local/htslib/lib && \
     chmod +x autogen.sh && \
     sh ./autogen.sh && \
     ./configure --prefix=/usr/local/ivar && \
-    make CXXFLAGS="-g -O2 -std=c++11 -fpermissive" && make install
+    make CXXFLAGS="-g -O2 -std=c++11 -include cstdint" && make install
 
 FROM python:3.13-alpine
 ENV LANG="C.UTF-8" \
