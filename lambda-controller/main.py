@@ -44,7 +44,8 @@ def utcnow():
 
 
 def parse_dt(value):
-    return datetime.strptime(value, '%Y-%m-%dT%H:%M:%S.%f%z')
+    # isoformat() leaves out the microseconds if they are 0
+    return datetime.fromisoformat(value)
 
 
 def is_expired(data):
