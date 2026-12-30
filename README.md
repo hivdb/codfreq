@@ -139,6 +139,11 @@ under the same folder that includes FASTQ files. You can also disable adapter
 trimming, low phred quality filtering or length filtering by set the
 corresponding disabling flags to `true`.
 
+If the adapter sequence is not given, fastp searches for it. This search is
+skipped if a single-end file has reads longer than 2,000 bases (PacBio or
+Nanopore, checked in the first 262,144 reads), because it is made for short reads
+and can use up all memory. Adapters that you specify are always trimmed.
+
 ### Primer trimming - FASTA
 CodFreq pipeline supports trimming FASTA format primer sequences by using
 [cutadapt](https://cutadapt.readthedocs.io/en/v4.1/guide.html).

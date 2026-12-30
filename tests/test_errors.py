@@ -16,6 +16,7 @@ from click.testing import CliRunner, Result
 
 from codfreq.align import align_cmd
 from codfreq.cmdwrappers.base import execute
+from codfreq.cmdwrappers.fastp import fastp, has_long_reads
 from codfreq.cmdwrappers.minimap2 import minimap2_align
 from codfreq.errors import CodFreqError, CommandError, explain_fastp_error, find_fastq_problem
 
@@ -131,6 +132,38 @@ def test_messages_of_the_command(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     event = json.loads(result.stdout.splitlines()[-1])
     assert event['op'] == 'error'
     assert event['message'].startswith('Damaged FASTQ file. a.fastq')
+
+
+@pytest.mark.parametrize(
+    'length, files, config, is_searched',
+    [
+        (2000, 1, {}, True),
+        (2001, 1, {}, False),
+        (2001, 1, {'adapter_sequence': 'auto'}, False),
+        # an adapter that the user knows is always cut
+        (2001, 1, {'adapter_sequence': 'ACGTACGT'}, True),
+        (2001, 1, {'disable_adapter_trimming': True}, False),
+        # the adapters of pairs are found by their overlap
+        (2001, 2, {}, True),
+    ],
+)
+def test_no_search_for_adapters_in_long_reads(
+    length: int, files: int, config: dict, is_searched: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    put_program('fastp', f'echo "$@" > {tmp_path}/options', tmp_path, monkeypatch)
+    paths = [tmp_path / f'a_{num}.fastq' for num in range(files)]
+    for path in paths:
+        path.write_bytes(GOOD + b'\n'.join([b'@long', b'G' * length, b'+', b'I' * length, b'']))
+    fastp(str(paths[0]), str(paths[1]) if files == 2 else None, str(tmp_path / 'out.fastq.gz'), **config)
+    options = (tmp_path / 'options').read_text().split()
+    assert ('-A' not in options) == is_searched
+
+
+def test_damaged_file_is_left_to_fastp(tmp_path: Path) -> None:
+    path = tmp_path / 'a.fastq.gz'
+    for content in (b'', b'no gzip', gzip.compress(GOOD)[:-9], gzip.compress(GOOD)[:200] + b'\xff' * 99):
+        path.write_bytes(content)
+        assert not has_long_reads(str(path))
 
 
 def test_old_profile(tmp_path: Path) -> None:

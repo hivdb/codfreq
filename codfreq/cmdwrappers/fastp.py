@@ -1,12 +1,22 @@
 import os
 import json
+import zlib
+from itertools import islice
 from subprocess import Popen, PIPE
 from typing import List, Optional, TypedDict
 import multiprocessing
 
+from ..errors import iter_records, open_fastq
 from .base import raise_on_proc_error
 
 THREADS = '{}'.format(multiprocessing.cpu_count() // 2 + 1)
+
+
+# Illumina, Ion Torrent and 454 reads are all shorter
+LONG_READ = 2000
+
+# fastp looks for the adapter in about as many reads
+READS_TO_CHECK = 256 * 1024
 
 
 class FASTPConfig(TypedDict, total=False):
@@ -32,6 +42,22 @@ def load_config(config_path: str) -> FASTPConfig:
             return config
     else:
         return {}
+
+
+def has_long_reads(path: str) -> bool:
+    """Tell if a FASTQ file has reads of PacBio or Nanopore.
+
+    :param path: path of the FASTQ file
+    :returns: true if one of the first reads is longer than 2,000 bases
+    """
+    try:
+        with open_fastq(path) as fp:
+            return any(
+                len(seq) > LONG_READ
+                for _, seq, *_ in islice(iter_records(fp), READS_TO_CHECK))
+    except (OSError, EOFError, zlib.error):
+        # fastp reports damaged files
+        return False
 
 
 def fastp(
@@ -87,6 +113,14 @@ def fastp(
         if length_limit is not None:
             command.extend(['--length_limit', str(length_limit)])
     if disable_adapter_trimming:
+        command.append('-A')
+    elif (
+        not fastq2in and
+        adapter_sequence in (None, '', 'auto') and
+        has_long_reads(fastq1in)
+    ):
+        # The search for an unknown adapter is made for short reads. A single
+        # long read with a repeat such as GTGTGT... can use more than 13 GB.
         command.append('-A')
     else:
         if adapter_sequence:
