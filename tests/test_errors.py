@@ -167,8 +167,26 @@ def test_no_search_for_adapters_in_long_reads(
     if is_searched or config.get('disable_adapter_trimming'):
         assert not warnings
     else:
-        assert len(warnings) == 1 and 'adapter trimming was skipped' in warnings[0]
+        assert len(warnings) == 1 and warnings[0].startswith('Sample "a_1": adapter trimming')
         assert 'Warning: ' + warnings[0] in run(workdir).stderr
+
+
+def test_long_reads_do_not_affect_other_samples(tmp_path: Path) -> None:
+    """Adapter trimming is only turned off for the sample with long reads, whichever comes first"""
+    workdir = tmp_path / 'reads'
+    workdir.mkdir()
+    long_read = b'\n'.join([b'@long', b'ACGT' * 600, b'+', b'I' * 2400, b''])
+    for name, content in (('a', GOOD), ('b', GOOD + long_read), ('c', GOOD)):
+        (workdir / f'{name}.fastq').write_bytes(content)
+    result = run(workdir, '--log-format', 'json')
+    assert result.exit_code == 0
+    events = [json.loads(line) for line in result.stdout.splitlines() if line.startswith('{')]
+    assert [event['message'] for event in events if event['op'] == 'warning'] == [
+        'Sample "b": adapter trimming was turned off for this sample, because it has reads longer than 2,000 bases '
+        'and no adapter sequence was given. Other samples are not affected.'
+    ]
+    commands = {path.name[0]: path.read_text().splitlines()[0].split() for path in workdir.glob('*fastp*.log')}
+    assert {name: '-A' in command for name, command in commands.items()} == {'a': False, 'b': True, 'c': False}
 
 
 def test_damaged_file_is_left_to_fastp(tmp_path: Path) -> None:

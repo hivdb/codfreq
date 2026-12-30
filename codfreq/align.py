@@ -279,10 +279,12 @@ def fastp_preprocess(
         'n': 1
     }
     if fastp.skip_adapter_search(*paired_fastq['pair'], fastp_config):
+        # a copy, because the other samples use the same options
         fastp_config = {**fastp_config, 'disable_adapter_trimming': True}
         warn(
-            '{}: adapter trimming was skipped, because the file has reads '
-            'longer than {:,} bases and no adapter sequence was given.'.format(
+            'Sample "{}": adapter trimming was turned off for this sample, '
+            'because it has reads longer than {:,} bases and no adapter '
+            'sequence was given. Other samples are not affected.'.format(
                 os.path.basename(paired_fastq['name']), fastp.LONG_READ),
             log_format)
     try:
