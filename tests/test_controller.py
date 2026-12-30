@@ -235,6 +235,12 @@ def test_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     assert (network['subnets'], network['securityGroups']) == (['a', 'b', 'c'], ['d'])
 
 
+def test_task_saved_at_a_full_second(site: Site, monkeypatch: pytest.MonkeyPatch) -> None:
+    now = datetime.now(tz=timezone.utc).replace(microsecond=0)
+    monkeypatch.setattr(site.main, 'utcnow_text', now.isoformat)
+    assert site.start().poll()[1]['status'] == 'await-runner'
+
+
 def test_unknown_task(site: Site) -> None:
     site.key = 'unknown'
     assert site.poll() == (404, {'error': 'taskKey not found'})

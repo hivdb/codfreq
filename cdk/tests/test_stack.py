@@ -68,7 +68,8 @@ def test_permissions(template: Template) -> None:
         names = statement['Action']
         names = [names] if isinstance(names, str) else names
         actions.update(names)
-        if names != ['ecr:GetAuthorizationToken']:
+        # These have no resource to name
+        if names != ['ecr:GetAuthorizationToken'] and 'xray:PutTraceSegments' not in names:
             assert statement['Resource'] != '*', statement
     assert not [one for one in actions if '*' in one or 'Delete' in one]
     needed = {'ecs:RunTask', 'ecs:DescribeTasks', 'iam:PassRole', 'logs:GetLogEvents'}

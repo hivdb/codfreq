@@ -31,16 +31,7 @@ fixed tag, a deployment of the previous tag brings back the old version.
 
 ## Before the first deployment
 
-1. Prepare the account, once: `npx aws-cdk@2 bootstrap aws://<account>/us-west-2`.
-2. `runner_cpu`, `runner_memory` and `runner_disk` in `environments/` are **not
-   copied from production**. Compare them with the current values:
-
-   ```bash
-   aws ecs describe-task-definition --region us-west-2 --task-definition codfreq-runner \
-     --query 'taskDefinition.[cpu,memory,ephemeralStorage]'
-   ```
-
-   Without `ephemeralStorage`, the current runner has 20 GiB. A stack needs at least 21.
+Prepare the account, once: `npx aws-cdk@2 bootstrap aws://<account>/us-west-2`.
 
 ## Moving production to this stack
 

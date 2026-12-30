@@ -100,8 +100,11 @@ class CodFreqStack(cdk.Stack):
             runtime=lambda_.Runtime.PYTHON_3_13,
             code=lambda_.Code.from_asset(str(CONTROLLER), exclude=['*', '!main.py']),
             handler='main.dispatch',
-            timeout=cdk.Duration.seconds(20),
-            memory_size=128,
+            # Like the function that was made by hand. Memory also sets the CPU: with
+            # it, zipping large results still took up to 24 seconds.
+            timeout=cdk.Duration.seconds(120),
+            memory_size=1024,
+            tracing=lambda_.Tracing.ACTIVE,
             log_group=self._create_log_group('ControllerLogs', f'/aws/lambda/{name}'),
             environment={
                 'S3_BUCKET': settings.bucket,
