@@ -26,8 +26,12 @@ READ_SETS = {
     'hiv1_ls454': ('HIV1', 'ERR102549'),
     'hiv1_ls454_junior': ('HIV1', 'SRR6961058'),
     'hiv1_nanopore': ('HIV1', 'ERR3764289'),
+    'hiv1_nanopore_rt101': ('HIV1', 'DRR315083'),
+    'hiv1_nanopore_rt312': ('HIV1', 'DRR315077'),
     'hiv1_pacbio': ('HIV1', 'SRR8280899'),
     'sars2_illumina': ('SARS2', 'ERR9595748'),
+    'sars2_illumina_s214': ('SARS2', 'SRR17683668'),
+    'sars2_nanopore': ('SARS2', 'SRR17978879'),
     'sudan_illumina': ('SEV', 'SRR30752807'),
 }
 
