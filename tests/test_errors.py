@@ -94,6 +94,11 @@ def test_output_that_is_no_text() -> None:
     assert execute(['printf', 'yes']) == ('yes', '')
 
 
+def test_crash_of_a_command() -> None:
+    with pytest.raises(CodFreqError, match=r'^sh failed: error: it crashed \(SIGSEGV\)$'):
+        execute(['sh', '-c', 'echo "Detecting adapters" >&2; kill -SEGV $$'])
+
+
 @pytest.fixture(autouse=True)
 def current_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """fastp writes its report to the current folder"""
