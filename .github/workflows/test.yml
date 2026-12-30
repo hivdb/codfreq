@@ -1,0 +1,40 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash -leo pipefail {0}
+    steps:
+      - uses: actions/checkout@v7
+      # The versions of the Dockerfile
+      - uses: mamba-org/setup-micromamba@v3
+        with:
+          environment-name: codfreq
+          create-args: >-
+            python=3.11 samtools=1.17 minimap2=2.26 fastp=0.23.4 ivar=1.4.2 pigz
+          condarc: |
+            channels: [conda-forge, bioconda]
+      - name: Install codfreq and compile it with Cython
+        run: |
+          python -m pip install 'cython==0.29.35' 'setuptools<70' wheel
+          python -m pip install --no-build-isolation -r requirements.txt
+          python -m pip install --no-build-isolation --no-deps .
+          python -m pip install pytest
+      - name: Test the compiled package
+        run: |
+          mkdir /tmp/run && cd /tmp/run
+          python -c "import codfreq.sam2codfreq as m; assert m.__file__.endswith('.so'), m.__file__"
+          python -m pytest "$GITHUB_WORKSPACE/tests" --import-mode=importlib -ra
+      - name: Test the source code
+        run: python -m pytest -m 'not pipeline'
