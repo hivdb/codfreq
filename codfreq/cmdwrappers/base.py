@@ -1,4 +1,5 @@
 import sys
+import signal
 from subprocess import Popen, PIPE
 from typing import List, Tuple, Callable
 
@@ -32,6 +33,10 @@ def raise_on_proc_error(proc: Popen, err: str) -> None:
         print(err, file=sys.stderr)
         args = proc.args
         program = args[0] if isinstance(args, list) else str(args)
+        if proc.returncode < 0:
+            # A crash. The last line of the output has nothing to do with it.
+            err = 'error: it crashed ({})'.format(
+                signal.Signals(-proc.returncode).name)
         raise CommandError(program, err)
 
 
