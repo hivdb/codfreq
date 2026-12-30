@@ -52,8 +52,8 @@ RUN export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/usr/local/htslib/lib && \
     cd /tmp/ivar-${IVAR_VERSION} && \
     chmod +x autogen.sh && \
     sh ./autogen.sh && \
-    ./configure --prefix=/usr/local/ivar CXXFLAGS="-g -O2 -fpermissive" && \
-    make && make install
+    ./configure --prefix=/usr/local/ivar && \
+    make CXXFLAGS="-g -O2 -std=c++11 -fpermissive" && make install
 
 FROM python:3.13-alpine
 ENV LANG="C.UTF-8" \
