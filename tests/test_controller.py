@@ -158,6 +158,24 @@ def test_success(site: Site) -> None:
     assert (status, answer['location']) == (302, f'tasks/{site.key}/response.json')
 
 
+def test_new_upload_links(site: Site) -> None:
+    """A long upload needs new links, because they expire"""
+    site.key = site.post('create-task', options={'fastpConfig': {}})[1]['taskKey']
+    first = site.post('direct-upload', fileNames=['a.fastq', 'b.fastq'])[1]
+    status, second = site.post('direct-upload', fileNames=['b.fastq'])
+    assert (status, second['presignedPosts']) == (200, first['presignedPosts'][1:])
+    # both files are still needed
+    pairs = [{'name': name, 'pair': [f'{name}.fastq', None], 'n': 1} for name in 'ab']
+    request = {'runners': [{'profile': 'HIV1.json'}], 'pairInfo': pairs}
+    site.s3.objects[second['presignedPosts'][0]['url']] = b''
+    status, answer = site.post('trigger-runner', **request)
+    assert (status, answer['missingFiles']) == (400, ['a.fastq'])
+    site.s3.objects[first['presignedPosts'][0]['url']] = b''
+    assert site.post('trigger-runner', **request)[0] == 200
+    # no more changes while the runner works
+    assert site.post('direct-upload', fileNames=['a.fastq'])[0] == 404
+
+
 def test_error_of_the_runner(site: Site) -> None:
     site.start(runners=2)
     site.logs.write(1, {'op': 'done'})

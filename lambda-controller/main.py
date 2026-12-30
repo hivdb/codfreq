@@ -54,7 +54,9 @@ def is_expired(data):
 
 
 def can_upload(data):
-    return data['status'] == 'created'
+    # The links expire after an hour. A long upload can ask for new ones until
+    # the runner is triggered.
+    return data['status'] in ('created', 'await-client-upload')
 
 
 def can_trigger(data):
@@ -686,8 +688,10 @@ def direct_upload(request):
             )
         )
     result['presignedPosts'] = sigs
+    # new links for some of the files must not forget the others
+    known_files = (taskmeta.get('payload') or {}).get('fastqFiles', [])
     now = save_taskmeta(uniqkey, 'await-client-upload', {
-        'fastqFiles': filenames
+        'fastqFiles': list(dict.fromkeys([*known_files, *filenames]))
     })
     result['lastUpdatedAt'] = now
     return result, 200
