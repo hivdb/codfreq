@@ -539,7 +539,7 @@ def align(
         raise CodFreqError(' '.join(problems))
     # one empty sample, such as a negative control, must not spoil the others
     for problem in problems:
-        click.echo('Warning: ' + problem, err=True)
+        warn(problem, log_format)
 
 
 @click.command()

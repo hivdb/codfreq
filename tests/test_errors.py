@@ -240,7 +240,8 @@ def test_empty_sample_among_others(tmp_path: Path) -> None:
     result = run(workdir, '--log-format', 'json')
     assert result.exit_code == 0
     assert '"op": "error"' not in result.stdout
-    assert 'Warning: control: the FASTQ file has no reads.' in result.stderr
+    message = 'control: the FASTQ file has no reads.'
+    assert json.dumps({'op': 'warning', 'message': message}) in result.stdout.splitlines()
     assert (workdir / 'control.codfreq').exists() and (workdir / 'sample.codfreq').exists()
 
 
