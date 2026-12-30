@@ -16,6 +16,7 @@ from click.testing import CliRunner, Result
 
 from codfreq.align import align_cmd
 from codfreq.cmdwrappers.base import execute
+from codfreq.cmdwrappers.minimap2 import minimap2_align
 from codfreq.errors import CodFreqError, CommandError, explain_fastp_error, find_fastq_problem
 
 ROOT = Path(__file__).parents[1]
@@ -135,16 +136,12 @@ def test_old_profile(tmp_path: Path) -> None:
     assert json.loads(result.stdout)['message'].startswith('Incompatible profile')
 
 
-@pytest.mark.pipeline
 def test_minimap2_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Without the exit code of minimap2, the sample looks like one without reads"""
     put_program('minimap2', 'echo "ERROR: no memory" >&2; exit 1', tmp_path, monkeypatch)
-    workdir = tmp_path / 'reads'
-    workdir.mkdir()
-    (workdir / 'a.fastq').write_bytes(GOOD)
-    result = run(workdir)
-    assert result.exit_code == 1
-    assert 'minimap2 failed: ERROR: no memory' in result.output
+    put_program('samtools', 'cat > /dev/null', tmp_path, monkeypatch)
+    with pytest.raises(CommandError, match='^minimap2 failed: ERROR: no memory$'):
+        minimap2_align('ref.fasta', 'a.fastq', '', str(tmp_path / 'a.bam'))
 
 
 AWS = r"""
