@@ -47,7 +47,6 @@ from .json_progress import JsonProgress
 from .poscodons import iter_poscodons, PosCodon
 from .codonalign_consensus import codonalign_consensus
 from .codonalign_reads import codonalign_reads
-from .realign_read_ends import realign_read_ends
 from .filename_helper import name_bamfile
 
 
@@ -355,8 +354,7 @@ def sam2codfreq(
     """Returns CodFreq rows from a SAM/BAM file
 
     Every read is codon-aligned by hivdb/post-align, once for each gene that
-    it overlaps with. Read ends next to common insertions are realigned, see
-    realign_read_ends. Then this function utilizes subprocesses to process
+    it overlaps with. Then this function utilizes subprocesses to process
     alignment data from a segment of SAM/BAM file and to aggregate the results
     into a codon counter and a quality score counter. At last, the consensus
     codons are codon-aligned.
@@ -385,18 +383,6 @@ def sam2codfreq(
         total: int = 0
         bamfiles = codonalign_fragments(
             samfile, ref, fragments, workers, tmpdir)
-        realigned: List[Future] = [
-            executor.submit(
-                realign_read_ends,
-                bamfile,
-                ref['refSequence'],
-                intervals[0][0]
-            )
-            for bamfile, intervals in bamfiles
-            if bamfile != samfile
-        ]
-        for future in realigned:
-            future.result()
         for (bamfile, intervals), (num_reads, chunks) in zip(
             bamfiles,
             executor.map(

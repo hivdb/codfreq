@@ -8,7 +8,6 @@ MODULES = [
     'paired_reads',
     'posnas',
     'poscodons',
-    'realign_read_ends',
     'sam2codfreq',
     'codonalign_consensus',
     'sam2consensus',

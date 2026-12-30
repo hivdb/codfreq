@@ -79,7 +79,11 @@ def get_postalign_command(
             command.extend([str(start), str(end)])
     # A read has sequencing errors: --keep-frameshifts prevents that an
     # inserted and a deleted base cancel out and create false mutations.
-    command.extend(['save-sam', '--keep-frameshifts', '--threads', '1'])
+    # --realign-ends: reads that start or end next to a common insertion would
+    # count as reads without it.
+    command.extend([
+        'save-sam', '--keep-frameshifts', '--realign-ends', '--threads', '1'
+    ])
     return command
 
 

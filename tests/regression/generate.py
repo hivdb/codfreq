@@ -8,7 +8,7 @@ a failing test pass::
 The results of commit d853e2e, which aligned only the consensus codons, are in
 the Git history. The present results come from the first version that aligns
 the codons of each read and realigns read ends next to common insertions
-(codfreq 0.3.0, post-align 0.2.0), on Python 3.13. All
+(codfreq 0.3.0, post-align 0.2.1), on Python 3.13. All
 differences between the two were reviewed. The programs have the versions of
 the ``Dockerfile``: fastp 0.23.4, minimap2 2.26, samtools 1.17, ivar 1.4.2 and
 cutadapt 5.2.
