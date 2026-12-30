@@ -51,7 +51,12 @@ def fastp(
     disable_length_filtering: Optional[bool] = False,
     adapter_sequence: Optional[str] = None,
     adapter_sequence_r2: Optional[str] = None
-) -> None:
+) -> str:
+    """Run fastp and write its report next to the output file.
+
+    :returns: the report, with the numbers of filtered reads
+    :raises CommandError: if fastp fails
+    """
     command: List[str] = [
         'fastp',
         '-w', str(THREADS),
@@ -111,3 +116,4 @@ def fastp(
         fp.write(' '.join(command) + '\n')
         fp.write(out)
         fp.write(error)
+    return error

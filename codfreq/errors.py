@@ -2,12 +2,24 @@
 
 import gzip
 import os
+import re
 import zlib
 from typing import IO, Iterator, Optional, cast
 
 import click  # type: ignore
 
 TRY_AGAIN = 'the file is probably incomplete, copy or upload it again'
+
+# lines in the report of fastp, what they mean, and what the user can do
+FILTERS = [
+    ('reads failed due to low quality', 'low quality',
+     'turn off quality filtering if the quality scores are missing '
+     'or if low scores are normal for the sequencer'),
+    ('reads failed due to too many N', 'too many N', None),
+    ('reads failed due to too short', 'too short',
+     'check the adapter sequence and the minimum length'),
+    ('reads failed due to too long', 'too long', 'check the maximum length')
+]
 
 
 class CodFreqError(click.ClickException):  # type: ignore
@@ -135,3 +147,37 @@ def explain_fastp_error(
             )
         ))
     return error
+
+
+def explain_no_reads(name: str, path: str, report: str) -> Optional[str]:
+    """Find out why fastp has left no reads.
+
+    :param name: name of the sample
+    :param path: the gzip file written by fastp
+    :param report: what fastp wrote to stderr
+    :returns: the reason, or ``None`` if there are reads
+    """
+    with gzip.open(path, 'rb') as fp:
+        if fp.read(1):
+            return None
+
+    def count(label: str) -> int:
+        match = re.search(r'^{}: (\d+)'.format(label), report, re.M)
+        return int(match.group(1)) if match else 0
+
+    total = count('reads passed filter')
+    if total:
+        # only the merged reads are written unless the others are wanted too
+        return ('{}: no reads are left because no read pairs overlap, '
+                'include the unmerged reads.').format(name)
+    reasons = [
+        (count(label), reason, advice) for label, reason, advice in FILTERS]
+    reasons = sorted(
+        (row for row in reasons if row[0]), key=lambda row: -row[0])
+    if not reasons:
+        return '{}: the FASTQ file has no reads.'.format(name)
+    message = '{}: no reads are left after filtering ({})'.format(
+        name, ', '.join(
+            '{:,} {}'.format(num, reason) for num, reason, _ in reasons))
+    advice = reasons[0][2]
+    return message + ('; {}.'.format(advice) if advice else '.')
