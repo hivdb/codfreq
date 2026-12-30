@@ -158,6 +158,17 @@ def test_success(site: Site) -> None:
     assert (status, answer['location']) == (302, f'tasks/{site.key}/response.json')
 
 
+def test_error_of_the_runner(site: Site) -> None:
+    site.start(runners=2)
+    site.logs.write(1, {'op': 'done'})
+    site.logs.write(2, {'op': 'error', 'message': 'Damaged FASTQ file.'}, {'op': 'error', 'message': 'stopped'})
+    failed = (400, {'error': 'Damaged FASTQ file.', 'taskKey': site.key, 'status': 'failed'})
+    assert site.poll() == failed
+    # also later, when the page is opened again
+    for name in ('fetch-runner-logs', 'fetch-codfreqs', 'fetch-codfreqs-zip', 'fetch-allfiles'):
+        assert site.post(name) == failed
+
+
 def test_log_of_a_finished_task(site: Site) -> None:
     """The page of the results still shows the warnings after a reload"""
     warning = {'op': 'warning', 'message': 'adapter trimming was skipped'}
@@ -174,17 +185,6 @@ def test_log_of_a_finished_task(site: Site) -> None:
     status, answer = site.poll()
     assert (status, answer['status'], answer['taskEvents'][0]['events']) == (200, 'success', [])
     assert site.s3.objects[f'tasks/{site.key}/taskmeta.json'] == saved
-
-
-def test_error_of_the_runner(site: Site) -> None:
-    site.start(runners=2)
-    site.logs.write(1, {'op': 'done'})
-    site.logs.write(2, {'op': 'error', 'message': 'Damaged FASTQ file.'}, {'op': 'error', 'message': 'stopped'})
-    failed = (400, {'error': 'Damaged FASTQ file.', 'taskKey': site.key, 'status': 'failed'})
-    assert site.poll() == failed
-    # also later, when the page is opened again
-    for name in ('fetch-runner-logs', 'fetch-codfreqs', 'fetch-codfreqs-zip', 'fetch-allfiles'):
-        assert site.post(name) == failed
 
 
 def stopped(minutes: int, exit_code: int | None = None, reason: str = '') -> dict:
