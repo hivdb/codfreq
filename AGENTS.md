@@ -6,7 +6,7 @@ This repo uses automation agents (local or CI) to keep code healthy and consiste
 - **Package management**: `uv` is the only environment and dependency manager. Dependencies are in `pyproject.toml`, `uv.lock` pins them. `setup.py` only lists the modules compiled with Cython.
 - **Python**: use **Python 3.13**, also in the `Dockerfile` and CI.
 - **Static checks**: enforce `mypy` and `flake8` on all tracked Python files.
-- **Tests**: run `pytest`. Expected codon counts in `tests/regression` come from a released version, never from the code under test (see `tests/regression/generate.py`).
+- **Tests**: run `pytest`. Never renew the expected codon counts in `tests/regression` to make a failing test pass. Renew them only for a wanted change, after reviewing every difference (see `tests/regression/generate.py`).
 - **Docs**: use **Sphinx docstring style**. When you touch a file, add/refresh docstrings.
 - **Dependencies**: keep them up to date with minimal, safe upgrades.
 - **Changes**: when you touch code, you also add/update tests.

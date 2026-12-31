@@ -1,4 +1,5 @@
-import pysam  # type: ignore
+import os
+import tempfile
 import cython  # type: ignore
 from tqdm import tqdm  # type: ignore
 from collections import Counter
@@ -14,7 +15,11 @@ from typing import (
     Literal,
     Counter as tCounter
 )
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import (
+    Future,
+    ProcessPoolExecutor,
+    ThreadPoolExecutor
+)
 
 from .codfreq_types import (
     Header,
@@ -37,10 +42,11 @@ from .sam2codfreq_types import (
     TypedRefFragment,
     FragmentGeneLookup
 )
-from .samfile_helper import chunked_samfile
+from .samfile_helper import count_and_chunk_samfile
 from .json_progress import JsonProgress
 from .poscodons import iter_poscodons, PosCodon
 from .codonalign_consensus import codonalign_consensus
+from .codonalign_reads import codonalign_reads
 from .filename_helper import name_bamfile
 
 
@@ -296,6 +302,44 @@ def sam2codfreq_between(
     return codonstat, qualities, num_row
 
 
+def codonalign_fragments(
+    samfile: str,
+    ref: MainFragmentConfig,
+    fragments: List[DerivedFragmentConfig],
+    workers: int,
+    tmpdir: str
+) -> List[Tuple[str, List[FragmentInterval]]]:
+    """Codon-align the reads of each gene.
+
+    :return: BAM files, each with the genes to count the codons of
+    """
+    results: List[Tuple[str, List[FragmentInterval]]] = []
+    refpath: str = os.path.join(tmpdir, 'ref.fas')
+    with open(refpath, 'w') as fp:
+        fp.write('>{}\n{}\n'.format(ref['fragmentName'], ref['refSequence']))
+
+    # no codon alignment if explicitly defined codonAlignment=False
+    unaligned = [
+        fragment for fragment in fragments
+        if fragment.get('codonAlignment') is False
+    ]
+    if unaligned:
+        results.append((samfile, build_fragment_intervals(unaligned)))
+
+    with ThreadPoolExecutor(workers) as executor:
+        futures: List[Future] = []
+        for idx, fragment in enumerate(fragments):
+            if fragment.get('codonAlignment') is False:
+                continue
+            aligned: str = os.path.join(tmpdir, '{}.bam'.format(idx))
+            futures.append(executor.submit(
+                codonalign_reads, samfile, aligned, refpath, ref, fragment))
+            results.append((aligned, build_fragment_intervals([fragment])))
+        for future in futures:
+            future.result()
+    return results
+
+
 def sam2codfreq(
     samfile: str,
     ref: MainFragmentConfig,
@@ -309,13 +353,11 @@ def sam2codfreq(
 ) -> Tuple[CodonCounterByFragPos, CodonCounterByFragPos]:
     """Returns CodFreq rows from a SAM/BAM file
 
-    This function utilizes subprocesses to process alignment data from a
-    segment of SAM/BAM file and to aggregate the results into a codon counter
-    and a quality score counter.
-
-    The codon counter and quality score counter are converted into CodFreq
-    results. The consensus codon from CodFreq results are then processed by
-    codonalign function provided by hivdb/postalign.
+    Every read is codon-aligned by hivdb/post-align, once for each gene that
+    it overlaps with. Then this function utilizes subprocesses to process
+    alignment data from a segment of SAM/BAM file and to aggregate the results
+    into a codon counter and a quality score counter. At last, the consensus
+    codons are codon-aligned.
 
     :param samfile: str of the SAM/BAM file path
     :param ref: dict of the reference configuration
@@ -329,11 +371,32 @@ def sam2codfreq(
     :return: CodFreq rows
     """
 
-    total: int
-    pbar: Optional[Union[JsonProgress, tqdm]]
+    pbar: Optional[Union[JsonProgress, tqdm]] = None
+    codonstat: CodonCounter = Counter()
+    qualities: CodonCounter = Counter()
 
-    with pysam.AlignmentFile(samfile, 'rb') as samfp:
-        total = samfp.mapped
+    with (
+        tempfile.TemporaryDirectory(prefix='codfreq') as tmpdir,
+        ProcessPoolExecutor(workers) as executor
+    ):
+        jobs: List[Tuple[str, int, int, List[FragmentInterval], int]] = []
+        total: int = 0
+        bamfiles = codonalign_fragments(
+            samfile, ref, fragments, workers, tmpdir)
+        for (bamfile, intervals), (num_reads, chunks) in zip(
+            bamfiles,
+            executor.map(
+                count_and_chunk_samfile,
+                [bamfile for bamfile, _ in bamfiles],
+                [chunk_size] * len(bamfiles)
+            )
+        ):
+            total += num_reads
+            jobs.extend(
+                (bamfile, begin, end, intervals, site_quality_cutoff)
+                for begin, end in chunks
+            )
+
         if log_format == 'json':
             pbar = JsonProgress(
                 total=total, description=samfile, **extras)
@@ -341,27 +404,8 @@ def sam2codfreq(
             pbar = tqdm(total=total)
             pbar.set_description('Processing {}'.format(samfile))
 
-    chunks: List[Tuple[int, int]] = chunked_samfile(samfile, chunk_size)
-    fragment_intervals: List[
-        FragmentInterval
-    ] = build_fragment_intervals(fragments)
-    codonstat: CodonCounter = Counter()
-    qualities: CodonCounter = Counter()
-
-    with ProcessPoolExecutor(workers) as executor:
-
         for partial_codonstat, partial_qualities, num_row in executor.map(
-            sam2codfreq_between,
-            *zip(*[
-                (
-                    samfile,
-                    samfile_begin,
-                    samfile_end,
-                    fragment_intervals,
-                    site_quality_cutoff
-                )
-                for samfile_begin, samfile_end in chunks
-            ])
+            sam2codfreq_between, *zip(*jobs)
         ):
             codonstat.update(partial_codonstat)
             qualities.update(partial_qualities)
@@ -370,27 +414,16 @@ def sam2codfreq(
         if pbar:
             pbar.close()
 
-    codonstat_by_fragpos: CodonCounterByFragPos = (
-        to_codon_counter_by_fragpos(codonstat)
-    )
-    qualities_by_fragpos: CodonCounterByFragPos = (
-        to_codon_counter_by_fragpos(qualities)
-    )
-
-    # Apply codon-alignment to consensus codons. This step is an imperfect
-    # approach to address the out-frame deletions/insertions. However, it
-    # is faster than codon-align each single read, since the process is
-    # right now very slow and time-consuming.  This approach may need to be
-    # changed in the future when optimization was done for the post-align
-    # codon-alignment program.
-    codonstat_by_fragpos, qualities_by_fragpos = codonalign_consensus(
-        codonstat_by_fragpos,
-        qualities_by_fragpos,
+    # A read keeps its frameshifts, because most of them are sequencing errors.
+    # If most reads have the same frameshifts, these are real or come from the
+    # aligner, for example a deletion and an insertion instead of mismatches.
+    # Codon-align the consensus codons to resolve them.
+    return codonalign_consensus(
+        to_codon_counter_by_fragpos(codonstat),
+        to_codon_counter_by_fragpos(qualities),
         ref,
         fragments
     )
-
-    return codonstat_by_fragpos, qualities_by_fragpos
 
 
 def sam2codfreq_all(
