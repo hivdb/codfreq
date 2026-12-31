@@ -146,6 +146,10 @@ under the same folder that includes FASTQ files. You can also disable adapter
 trimming, low phred quality filtering or length filtering by set the
 corresponding disabling flags to `true`.
 
+If no reads of any sample are left after filtering, `fastq2codfreq` stops with an
+error that says why. If only some of the samples have no reads left, it prints a
+warning for them and their CodFreq files are empty.
+
 ### Primer trimming - FASTA
 CodFreq pipeline supports trimming FASTA format primer sequences by using
 [cutadapt](https://cutadapt.readthedocs.io/en/v4.1/guide.html).

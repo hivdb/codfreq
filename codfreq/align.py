@@ -20,7 +20,8 @@ from typing import (
     Optional
 )
 
-from .errors import CodFreqError, CommandError, explain_fastp_error
+from .errors import CodFreqError, CommandError, explain_fastp_error, \
+    explain_no_reads
 from .codfreq_types import Profile, PairedFASTQ, CodFreqRow
 
 from .sam2codfreq import (
@@ -255,7 +256,11 @@ def fastp_preprocess(
     paired_fastq: PairedFASTQ,
     fastp_config: fastp.FASTPConfig,
     log_format: str
-) -> PairedFASTQ:
+) -> Tuple[PairedFASTQ, Optional[str]]:
+    """Filter the reads of a sample.
+
+    :returns: the filtered reads, and the reason if none are left
+    """
     if log_format == 'text':
         click.echo(
             'Pre-processing {} using fastp...'
@@ -288,7 +293,7 @@ def fastp_preprocess(
                 os.path.basename(paired_fastq['name']), fastp.LONG_READ),
             log_format)
     try:
-        fastp.fastp(
+        report = fastp.fastp(
             paired_fastq['pair'][0],
             paired_fastq['pair'][1],
             merged_fastq['pair'][0],
@@ -304,7 +309,10 @@ def fastp_preprocess(
             'status': 'done',
             'query': paired_fastq['name']
         }))
-    return merged_fastq
+    return merged_fastq, explain_no_reads(
+        os.path.basename(paired_fastq['name']),
+        merged_fastq['pair'][0],
+        report)
 
 
 def ivar_trim(
@@ -396,8 +404,13 @@ def align_with_profile(
     fastp_config: fastp.FASTPConfig,
     cutadapt_config: Optional[cutadapt.CutadaptConfig],
     ivar_trim_config: Optional[ivar.TrimConfig]
-) -> None:
-    paired_fastq = fastp_preprocess(paired_fastq, fastp_config, log_format)
+) -> Optional[str]:
+    """Filter, trim and align the reads of a sample.
+
+    :returns: the reason if no reads are left after filtering
+    """
+    paired_fastq, no_reads = fastp_preprocess(
+        paired_fastq, fastp_config, log_format)
 
     if cutadapt_config is not None:
         paired_fastq = cutadapt_trim(
@@ -457,6 +470,7 @@ def align_with_profile(
                     trimmed_bamfile,
                     ivar_trim_config,
                     log_format)
+    return no_reads
 
 
 def align(
@@ -489,8 +503,9 @@ def align(
         os.path.join(workdir, 'primers.bed')
     )
 
+    problems: List[str] = []
     for pairobj in paired_fastqs:
-        align_with_profile(
+        no_reads = align_with_profile(
             pairobj,
             program,
             profile_obj,
@@ -499,6 +514,8 @@ def align(
             cutadapt_config=cutadapt_config,
             ivar_trim_config=ivar_trim_config
         )
+        if no_reads:
+            problems.append(no_reads)
         codfreqfile = name_codfreq(pairobj['name'])
         with open(codfreqfile, 'w', encoding='utf-8-sig') as fp:
             writer = csv.DictWriter(fp, CODFREQ_HEADER)
@@ -519,6 +536,12 @@ def align(
             pairobj['name'],
             profile_obj
         )
+
+    if problems and len(problems) == len(paired_fastqs):
+        raise CodFreqError(' '.join(problems))
+    # one empty sample, such as a negative control, must not spoil the others
+    for problem in problems:
+        warn(problem, log_format)
 
 
 @click.command()
