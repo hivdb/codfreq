@@ -27,7 +27,7 @@ dependencies = [
     "cutadapt>=5.0",
     "cython>=3.1",
     "more-itertools>=10.0",
-    "post-align>=0.2.0",
+    "post-align>=0.2.1",
     "pysam>=0.23",
     "tqdm>=4.65",
 ]
