@@ -1,9 +1,7 @@
 import cython  # type: ignore
 from postalign.utils.group_by_codons import group_by_codons
-from postalign.processors.codon_alignment import (
-    codon_align,
-    parse_gap_placement_score
-)
+from postalign.processors.codon_alignment import parse_gap_placement_score
+from postalign.processors.codon_alignment_rust import codon_align
 from postalign.models.sequence import (
     Sequence,
     NAPosition

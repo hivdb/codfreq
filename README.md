@@ -241,8 +241,15 @@ public SRA reads of five sequencing platforms (HIV-1, SARS-CoV-2 and Sudan
 virus) and for handmade alignments:
 
 ```bash
-python -m pytest
+make install-dev  # needs uv, https://docs.astral.sh/uv/
+make test
 ```
 
 The tests of the complete pipeline are skipped if one of its programs is not
 installed. `tests/regression/generate.py` describes where the data come from.
+
+`make build-runner` builds the Docker image. To test it:
+
+```bash
+CODFREQ_IMAGE=hivdb/codfreq-runner:latest uv run pytest -m pipeline
+```

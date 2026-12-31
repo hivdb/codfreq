@@ -1,13 +1,17 @@
-requirements.txt: Pipfile Pipfile.lock
-	@pipenv requirements > requirements.txt
+install-dev:
+	@uv sync
+
+test:
+	@uv run pytest
 
 login-ecr:
 	@aws ecr get-login-password --region us-west-2 | docker login \
 		--username AWS \
 		--password-stdin 931437602538.dkr.ecr.us-west-2.amazonaws.com
 
-build-runner: requirements.txt
-	@docker build . -t hivdb/codfreq-runner:latest
+# fastp and minimap2 are only downloaded for x86-64
+build-runner:
+	@docker build . --platform linux/amd64 -t hivdb/codfreq-runner:latest
 
 release-runner: build-runner login-ecr deploy-profiles
 	@docker push hivdb/codfreq-runner:latest
@@ -26,7 +30,7 @@ deploy-controller: build-controller
 	@lambda-controller/update_lambda.sh fileb://$(realpath build/codfreq-controller.zip)
 
 syncrefs:
-	@pipenv run aws s3 sync refs s3://codfreq-assets.hivdb.org/refs
+	@aws s3 sync refs s3://codfreq-assets.hivdb.org/refs
 
 debug-runner:
 	@docker run -it --rm \
@@ -37,4 +41,4 @@ debug-runner:
 deploy-profiles:
 	@aws s3 sync profiles s3://codfreq-assets.hivdb.org/profiles --delete
 
-.PHONY: login-ecr *-runner *-controller deploy-profiles
+.PHONY: install-dev test login-ecr *-runner *-controller deploy-profiles

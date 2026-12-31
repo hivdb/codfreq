@@ -12,29 +12,40 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    defaults:
-      run:
-        shell: bash -leo pipefail {0}
     steps:
       - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v9.0.0
       # The versions of the Dockerfile
       - uses: mamba-org/setup-micromamba@v3
         with:
-          environment-name: codfreq
-          create-args: >-
-            python=3.11 samtools=1.17 minimap2=2.26 fastp=0.23.4 ivar=1.4.2 pigz
+          environment-name: programs
+          create-args: samtools=1.17 minimap2=2.26 fastp=0.23.4 ivar=1.4.2 pigz
           condarc: |
             channels: [conda-forge, bioconda]
       - name: Install codfreq and compile it with Cython
-        run: |
-          python -m pip install 'cython==0.29.35' 'setuptools<70' wheel
-          python -m pip install --no-build-isolation -r requirements.txt
-          python -m pip install --no-build-isolation --no-deps .
-          python -m pip install pytest
+        run: uv sync --locked --no-editable
       - name: Test the compiled package
         run: |
+          export PATH="$GITHUB_WORKSPACE/.venv/bin:$PATH:$HOME/micromamba/envs/programs/bin"
           mkdir /tmp/run && cd /tmp/run
           python -c "import codfreq.sam2codfreq as m; assert m.__file__.endswith('.so'), m.__file__"
           python -m pytest "$GITHUB_WORKSPACE/tests" --import-mode=importlib -ra
       - name: Test the source code
-        run: python -m pytest -m 'not pipeline'
+        run: .venv/bin/python -m pytest -m 'not pipeline'
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v9.0.0
+      - run: make build-runner
+      - name: The programs must start
+        run: |
+          docker run --rm hivdb/codfreq-runner:latest sh -ec '
+            python --version; aws --version; samtools --version | head -1; minimap2 --version
+            fastp --version; ivar version | head -1; cutadapt --version; pigz --version; jq --version; zip -v | head -2'
+      - name: Test the pipeline in the image
+        run: uv run --locked pytest -m pipeline -ra
+        env:
+          CODFREQ_IMAGE: hivdb/codfreq-runner:latest
