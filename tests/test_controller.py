@@ -169,6 +169,24 @@ def test_error_of_the_runner(site: Site) -> None:
         assert site.post(name) == failed
 
 
+def test_log_of_a_finished_task(site: Site) -> None:
+    """The page of the results still shows the warnings after a reload"""
+    warning = {'op': 'warning', 'message': 'adapter trimming was skipped'}
+    site.start()
+    site.logs.write(1, warning, {'op': 'done'})
+    first = site.poll()[1]
+    saved = site.s3.objects[f'tasks/{site.key}/taskmeta.json']
+    status, second = site.poll()
+    assert (status, second['status']) == (200, 'success')
+    assert second['taskEvents'] == first['taskEvents']
+    assert second['lastUpdatedAt'] == first['lastUpdatedAt']
+    # also when the log is deleted
+    site.logs.streams.clear()
+    status, answer = site.poll()
+    assert (status, answer['status'], answer['taskEvents'][0]['events']) == (200, 'success', [])
+    assert site.s3.objects[f'tasks/{site.key}/taskmeta.json'] == saved
+
+
 def stopped(minutes: int, exit_code: int | None = None, reason: str = '') -> dict:
     container = {} if exit_code is None else {'exitCode': exit_code}
     stopped_at = datetime.now(tz=timezone.utc) - timedelta(minutes=minutes)
