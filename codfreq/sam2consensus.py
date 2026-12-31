@@ -18,7 +18,7 @@ from .codfreq_types import (
     NARegionConfig,
     RegionalConsensus
 )
-from .posnas import get_posnas_in_genome_region, PosNA
+from .posnas import iter_posnas_in_genome_region
 
 from .filename_helper import name_bamfile
 
@@ -65,12 +65,16 @@ def sam2consensus(
     sampath: str,
     region: NARegionConfig,
 ) -> RegionalConsensus:
+    """Get the most common nucleotides of a region.
 
+    :param sampath: path of an indexed BAM file
+    :param region: the region, usually one that is not translated
+    :returns: the region with its consensus sequence
+    """
     name: str
     refpos_start: NAPos
     refpos_end: NAPos
     consarr: bytearray
-    posnas: List[PosNA]
     refpos: NAPos
     idx: int
     na: NAChar
@@ -80,14 +84,13 @@ def sam2consensus(
         tCounter[NAChar]
     ] = defaultdict(Counter)
 
-    for _, posnas in get_posnas_in_genome_region(
+    for refpos, idx, na, _ in iter_posnas_in_genome_region(
         sampath,
         ref_name=region['fromFragment'],
         ref_start=region['refStart'],
         ref_end=region['refEnd']
     ):
-        for refpos, idx, na, _ in posnas:
-            nafreqs[(refpos, idx)][na] += 1
+        nafreqs[(refpos, idx)][na] += 1
 
     nacons_with_count_lookup: Dict[Tuple[NAPos, int], Tuple[NAChar, int]] = {
         pos: nas.most_common(1)[0]

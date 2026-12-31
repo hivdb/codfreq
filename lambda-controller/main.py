@@ -7,6 +7,7 @@ import boto3
 from io import StringIO
 from datetime import datetime, timezone, timedelta
 from botocore.client import Config
+from botocore.exceptions import ClientError
 
 
 ECS_REGION = 'us-west-2'
@@ -25,6 +26,7 @@ ECS_NETWORK_CONFIG = {
     }
 }
 EXPIRATION = timedelta(days=7)
+LOG_DELAY = timedelta(minutes=2)
 
 
 S3_BUCKET = 'codfreq-assets.hivdb.org'
@@ -42,7 +44,8 @@ def utcnow():
 
 
 def parse_dt(value):
-    return datetime.strptime(value, '%Y-%m-%dT%H:%M:%S.%f%z')
+    # isoformat() leaves out the microseconds if they are 0
+    return datetime.fromisoformat(value)
 
 
 def is_expired(data):
@@ -64,6 +67,18 @@ def is_triggered(data):
 
 def is_success(data):
     return data['status'] == 'success'
+
+
+def is_failed(data):
+    return data['status'] == 'failed'
+
+
+def failed_response(data):
+    return {
+        'error': data['payload']['error'],
+        'taskKey': data['taskKey'],
+        'status': 'failed'
+    }, 400
 
 
 def save_taskmeta(uniqkey, status, payload=None):
@@ -308,6 +323,8 @@ def fetch_codfreqs(request):
         return {"error": "taskKey not found"}, 404
     if is_expired(taskmeta):
         return {"error": "this task is expired"}, 404
+    if is_failed(taskmeta):
+        return failed_response(taskmeta)
     if not is_success(taskmeta):
         return {"error": "this task is not finished yet"}, 400
     location = S3.generate_presigned_url(
@@ -335,6 +352,8 @@ def fetch_allfiles(request):
         return {"error": "taskKey not found"}, 404
     if is_expired(taskmeta):
         return {"error": "this task is expired"}, 404
+    if is_failed(taskmeta):
+        return failed_response(taskmeta)
     if not is_success(taskmeta):
         return {"error": "this task is not finished yet"}, 400
 
@@ -379,6 +398,8 @@ def fetch_codfreqs_zip(request):
         return {"error": "taskKey not found"}, 404
     if is_expired(taskmeta):
         return {"error": "this task is expired"}, 404
+    if is_failed(taskmeta):
+        return failed_response(taskmeta)
     if not is_success(taskmeta):
         return {"error": "this task is not finished yet"}, 400
     location = S3.generate_presigned_url(
@@ -394,6 +415,36 @@ def fetch_codfreqs_zip(request):
     }, 302
 
 
+def find_dead_tasks(task_ids):
+    """Find runners that stopped without writing "done" or "error"
+
+    For example, a runner that uses too much memory is killed.
+    """
+    if not task_ids:
+        return []
+    try:
+        result = ECS.describe_tasks(
+            cluster=ECS_CLUSTER,
+            tasks=[one.rsplit('/', 1)[-1] for one in task_ids])
+    except ClientError as error:
+        # the role may miss the permission ecs:DescribeTasks
+        print('describe_tasks failed: {}'.format(error))
+        return []
+    dead = []
+    for task in result['tasks']:
+        stopped_at = task.get('stoppedAt')
+        if any(one.get('exitCode') == 0 for one in task.get('containers', [])):
+            continue
+        # the last lines of the log can arrive a bit later
+        if stopped_at and utcnow() - stopped_at > LOG_DELAY:
+            dead.append(task.get('stoppedReason') or 'unknown reason')
+    # ECS forgets a task about an hour after it stopped
+    dead.extend(
+        'unknown reason' for failure in result.get('failures', [])
+        if failure.get('reason') == 'MISSING')
+    return dead
+
+
 def fetch_runner_logs(request):
     """Step 4: fetch codfreq-runner logs"""
     uniqkey = request.get('taskKey')
@@ -405,6 +456,8 @@ def fetch_runner_logs(request):
         return {"error": "taskKey not found"}, 404
     if is_expired(taskmeta):
         return {"error": "this task is expired"}, 404
+    if is_failed(taskmeta):
+        return failed_response(taskmeta)
     if not is_triggered(taskmeta):
         return {"error": "this task is not triggered yet"}, 400
     payload = taskmeta['payload']
@@ -424,6 +477,7 @@ def fetch_runner_logs(request):
         start_time = [1] * num_tasks
 
     results = []
+    error = None
     limit = 10000
     finished = set(payload.get('finishedEcsTaskIds', []))
     for task_id, stime in zip(ecs_task_ids, start_time):
@@ -450,6 +504,8 @@ def fetch_runner_logs(request):
                     })
                     if msg['op'] == 'done':
                         done = True
+                    elif msg['op'] == 'error' and error is None:
+                        error = msg['message']
                 except (KeyboardInterrupt, SystemExit):
                     raise
                 except Exception:
@@ -465,6 +521,16 @@ def fetch_runner_logs(request):
             'events': events,
             'done': done
         })
+    if error is not None:
+        payload['error'] = error
+        save_taskmeta(uniqkey, 'failed', payload)
+        return failed_response({'taskKey': uniqkey, 'payload': payload})
+    dead = find_dead_tasks(
+        [one for one in ecs_task_ids if one not in finished])
+    if dead:
+        payload['error'] = (
+            'The CodFreq runner stopped unexpectedly ({}).'.format(dead[0]))
+        return failed_response({'taskKey': uniqkey, 'payload': payload})
     status = taskmeta['status']
     if len(finished) == num_tasks:
         status = 'success'

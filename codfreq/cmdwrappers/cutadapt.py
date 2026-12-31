@@ -73,7 +73,8 @@ def cutadapt(
         command,
         stdout=PIPE,
         stderr=PIPE,
-        encoding='U8')
+        encoding='U8',
+        errors='replace')
 
     out: str
     error: str

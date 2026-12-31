@@ -48,7 +48,8 @@ def minimap2_align(
         command,
         stdout=PIPE,
         stderr=PIPE,
-        encoding='U8')
+        encoding='U8',
+        errors='replace')
     proc_sam2bam: Popen = Popen(
         ['samtools',
          'sort',
@@ -58,12 +59,14 @@ def minimap2_align(
         stdin=proc_minimap2.stdout,
         stdout=PIPE,
         stderr=PIPE,
-        encoding='U8')
+        encoding='U8',
+        errors='replace')
     if proc_minimap2.stdout is not None:
         proc_minimap2.stdout.close()
     if proc_minimap2.stderr is not None:
         err_minimap2 = proc_minimap2.stderr.read()
         proc_minimap2.stderr.close()
+    proc_minimap2.wait()
     raise_on_proc_error(proc_minimap2, err_minimap2)
     out_sam2bam, err_sam2bam = proc_sam2bam.communicate()
     raise_on_proc_error(proc_sam2bam, err_sam2bam)

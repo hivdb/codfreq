@@ -20,6 +20,7 @@ from typing import (
     Optional
 )
 
+from .errors import CodFreqError, CommandError, explain_fastp_error
 from .codfreq_types import Profile, PairedFASTQ, CodFreqRow
 
 from .sam2codfreq import (
@@ -269,12 +270,15 @@ def fastp_preprocess(
         ),
         'n': 1
     }
-    fastp.fastp(
-        paired_fastq['pair'][0],
-        paired_fastq['pair'][1],
-        merged_fastq['pair'][0],
-        **fastp_config
-    )
+    try:
+        fastp.fastp(
+            paired_fastq['pair'][0],
+            paired_fastq['pair'][1],
+            merged_fastq['pair'][0],
+            **fastp_config
+        )
+    except CommandError as error:
+        raise explain_fastp_error(error, *paired_fastq['pair']) from error
     if log_format == 'text':
         click.echo('Done')
     else:
@@ -449,11 +453,9 @@ def align(
     row: CodFreqRow
     profile_obj: Profile = json.load(profile)
     if profile_obj.get('version') != REQUIRED_PROFILE_VERSION:
-        click.echo(
+        raise CodFreqError(
             'Incompatible profile detected. Download the latest profile files '
-            'from: https://github.com/hivdb/codfreq/tree/main/profiles',
-            err=True)
-        raise click.Abort()
+            'from: https://github.com/hivdb/codfreq/tree/main/profiles')
     paired_fastqs = list(find_paired_fastqs(workdir, autopairing))
 
     fastp_config: fastp.FASTPConfig = fastp.load_config(
@@ -542,6 +544,26 @@ def align_cmd(
     autopairing: bool,
     workers: int
 ) -> None:
+    try:
+        run_align(
+            workdir, program, profile, workers,
+            log_format, autopairing, enable_profiling)
+    except CodFreqError as error:
+        if log_format == 'json':
+            click.echo(json.dumps({'op': 'error', 'message': error.message}))
+        raise
+
+
+def run_align(
+    workdir: str,
+    program: str,
+    profile: TextIO,
+    workers: int,
+    log_format: str,
+    autopairing: bool,
+    enable_profiling: bool
+) -> None:
+    """Run :func:`align`, with a profiler if wanted."""
     if enable_profiling:
         import cProfile
         import pstats

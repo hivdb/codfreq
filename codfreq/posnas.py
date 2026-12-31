@@ -122,24 +122,25 @@ def get_posnas_between(
     return results
 
 
-@cython.ccall
-@cython.returns(list)
-def get_posnas_in_genome_region(
+def iter_posnas_in_genome_region(
     samfile: str,
     ref_name: str,
     ref_start: NAPos,
-    ref_end: NAPos,
-    site_quality_cutoff: int = 0
-) -> List[Tuple[Optional[Header], List[PosNA]]]:
+    ref_end: NAPos
+) -> Generator[PosNA, None, None]:
+    """Iterate over the nucleotides that are aligned to a region.
 
-    pos: NAPos
-    idx: int
-    na: NAChar
-    q: int
+    They are never all in memory: 20,000 reads of a whole genome would need
+    more than 12 GB.
+
+    :param samfile: path of an indexed BAM file
+    :param ref_name: name of the reference sequence
+    :param ref_start: first position, 1-based
+    :param ref_end: last position
+    :returns: position, insertion index, nucleotide and quality
+    """
     read: AlignedSegment
-    posnas: List[PosNA]
-
-    results: List[Tuple[Optional[Header], List[PosNA]]] = []
+    posna: PosNA
 
     with pysam.AlignmentFile(samfile, 'rb') as samfp:
 
@@ -148,20 +149,13 @@ def get_posnas_in_genome_region(
             if not read.query_sequence:
                 continue
 
-            posnas = iter_single_read_posnas(
+            for posna in iter_single_read_posnas(
                 read.query_sequence,
                 read.query_qualities,
                 read.get_aligned_pairs(False)
-            )
-            if site_quality_cutoff > 0:
-                posnas = [
-                    (pos, idx, na, q)
-                    for pos, idx, na, q in posnas
-                    if q >= site_quality_cutoff
-                ]
-            results.append((read.query_name, posnas))
-
-    return results
+            ):
+                if ref_start <= posna[0] <= ref_end:
+                    yield posna
 
 
 def iter_posnas(
