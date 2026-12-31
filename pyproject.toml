@@ -1,6 +1,6 @@
 [build-system]
-requires = ["setuptools>=77", "cython>=3.1"]
-build-backend = "setuptools.build_meta"
+requires = ["uv_build>=0.9,<1"]
+build-backend = "uv_build"
 
 [project]
 name = "codfreq"
@@ -25,10 +25,7 @@ classifiers = [
 dependencies = [
     "click>=8.1",
     "cutadapt>=5.0",
-    "cython>=3.1",
-    "more-itertools>=10.0",
-    "post-align>=0.2.1",
-    "pysam>=0.23",
+    "post-align>=0.3.0",
     "tqdm>=4.65",
 ]
 
@@ -44,22 +41,12 @@ Homepage = "https://github.com/hivdb/codfreq"
 dev = [
     "flake8",
     "mypy",
+    "pysam>=0.23",
     "pytest",
 ]
 
-[tool.setuptools]
-packages = ["codfreq", "codfreq.cmdwrappers"]
-
-[tool.setuptools.package-data]
-codfreq = ["py.typed"]
-
-# Compile the extensions again after a change in one of these files
-[tool.uv]
-cache-keys = [
-    {file = "pyproject.toml"},
-    {file = "setup.py"},
-    {file = "codfreq/**/*.py"},
-]
+[tool.uv.build-backend]
+module-root = ""
 
 [tool.mypy]
 python_version = "3.13"
