@@ -1,3 +1,7 @@
 [build-system]
 requires = ["setuptools", "wheel", "cython"]
 build-backend = "setuptools.build_meta:__legacy__"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["pipeline: runs the complete pipeline, needs fastp, minimap2, samtools, ivar, cutadapt and pigz"]

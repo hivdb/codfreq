@@ -233,3 +233,16 @@ To use this script:
    ```bash
    codfreq2aafreq dir/to/read/codfreqs dir/to/write/aafreqs
    ```
+
+## Development
+
+The tests compare the codon counts with the results of a released version, for
+public SRA reads of five sequencing platforms (HIV-1, SARS-CoV-2 and Sudan
+virus) and for handmade alignments:
+
+```bash
+python -m pytest
+```
+
+The tests of the complete pipeline are skipped if one of its programs is not
+installed. `tests/regression/generate.py` describes where the data come from.
