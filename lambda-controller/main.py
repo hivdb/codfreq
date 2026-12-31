@@ -464,7 +464,8 @@ def fetch_runner_logs(request):
         return {"error": "this task is expired"}, 404
     if is_failed(taskmeta):
         return failed_response(taskmeta)
-    if not is_triggered(taskmeta):
+    # the page of a finished task shows the steps and warnings again
+    if not is_triggered(taskmeta) and not is_success(taskmeta):
         return {"error": "this task is not triggered yet"}, 400
     payload = taskmeta['payload']
     ecs_task_ids = payload['ecsTaskIds']
@@ -543,7 +544,11 @@ def fetch_runner_logs(request):
     if len(finished) == num_tasks:
         status = 'success'
     payload['finishedEcsTaskIds'] = sorted(finished)
-    now = save_taskmeta(uniqkey, status, payload)
+    if is_success(taskmeta):
+        # a visit must not extend the life of the task
+        now = taskmeta['lastUpdatedAt'].isoformat()
+    else:
+        now = save_taskmeta(uniqkey, status, payload)
 
     return {
         'taskKey': uniqkey,

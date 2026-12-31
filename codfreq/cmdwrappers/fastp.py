@@ -1,12 +1,22 @@
 import os
 import json
+import zlib
+from itertools import islice
 from subprocess import Popen, PIPE
 from typing import List, Optional, TypedDict
 import multiprocessing
 
+from ..errors import iter_records, open_fastq
 from .base import raise_on_proc_error
 
 THREADS = '{}'.format(multiprocessing.cpu_count() // 2 + 1)
+
+
+# Illumina, Ion Torrent and 454 reads are all shorter
+LONG_READ = 2000
+
+# fastp looks for the adapter in about as many reads
+READS_TO_CHECK = 256 * 1024
 
 
 class FASTPConfig(TypedDict, total=False):
@@ -34,6 +44,43 @@ def load_config(config_path: str) -> FASTPConfig:
         return {}
 
 
+def has_long_reads(path: str) -> bool:
+    """Tell if a FASTQ file has reads of PacBio or Nanopore.
+
+    :param path: path of the FASTQ file
+    :returns: true if one of the first reads is longer than 2,000 bases
+    """
+    try:
+        with open_fastq(path) as fp:
+            return any(
+                len(seq) > LONG_READ
+                for _, seq, *_ in islice(iter_records(fp), READS_TO_CHECK))
+    except (OSError, EOFError, zlib.error):
+        # fastp reports damaged files
+        return False
+
+
+def skip_adapter_search(
+    fastq1in: str,
+    fastq2in: Optional[str],
+    config: FASTPConfig
+) -> bool:
+    """Tell if fastp must not search for the adapter.
+
+    The search for an unknown adapter is made for short reads. A single long
+    read with a repeat such as GTGTGT... can use more than 13 GB of memory.
+
+    :param fastq1in: path of the (first) FASTQ file
+    :param fastq2in: path of the second FASTQ file of a pair
+    :param config: the options of the user
+    """
+    return (
+        not config.get('disable_adapter_trimming') and
+        not fastq2in and
+        config.get('adapter_sequence') in (None, '', 'auto') and
+        has_long_reads(fastq1in))
+
+
 def fastp(
     fastq1in: str,
     fastq2in: Optional[str],
@@ -51,7 +98,12 @@ def fastp(
     disable_length_filtering: Optional[bool] = False,
     adapter_sequence: Optional[str] = None,
     adapter_sequence_r2: Optional[str] = None
-) -> None:
+) -> str:
+    """Run fastp and write its report next to the output file.
+
+    :returns: the report, with the numbers of filtered reads
+    :raises CommandError: if fastp fails
+    """
     command: List[str] = [
         'fastp',
         '-w', str(THREADS),
@@ -111,3 +163,4 @@ def fastp(
         fp.write(' '.join(command) + '\n')
         fp.write(out)
         fp.write(error)
+    return error
