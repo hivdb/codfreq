@@ -35,9 +35,6 @@ init-controller: build-controller
 deploy-controller: build-controller
 	@lambda-controller/update_lambda.sh fileb://$(realpath build/codfreq-controller.zip)
 
-syncrefs:
-	@aws s3 sync refs s3://codfreq-assets.hivdb.org/refs
-
 debug-runner:
 	@docker run -it --rm \
 		--volume $(PWD)/local:/local:rw \

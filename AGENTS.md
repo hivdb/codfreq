@@ -41,7 +41,7 @@ uv sync
 
 ## Pre-commit (recommended)
 ```bash
-pip install pre-commit
+uv tool install pre-commit
 pre-commit install
 # Example hooks: flake8, mypy (via local hook), trailing-whitespace, end-of-file-fixer
 ```
