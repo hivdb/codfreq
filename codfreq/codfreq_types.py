@@ -1,4 +1,4 @@
-from typing import Optional, TypedDict, Tuple, List, Dict, Union, Literal
+from typing import Optional, TypedDict, Tuple, List, Union, Literal
 
 FASTQFileName = str
 Header = str
@@ -6,11 +6,6 @@ SeqText = str
 AAPos = int
 NAPos = int
 GeneText = str
-NAChar = int
-MultiNAText = bytes
-CodonText = MultiNAText
-AAChar = int
-MultiAAText = bytes
 
 NAPosRange = Tuple[NAPos, NAPos]
 
@@ -19,11 +14,6 @@ class PairedFASTQ(TypedDict):
     name: Header
     pair: Tuple[FASTQFileName, Optional[FASTQFileName]]
     n: int
-
-
-class Sequence(TypedDict):
-    header: Header
-    sequence: SeqText
 
 
 class MainFragmentConfig(TypedDict):
@@ -64,13 +54,6 @@ class SequenceAssemblyConfig(TypedDict):
     refEnd: Optional[int]
 
 
-class NARegionConfig(TypedDict):
-    name: str
-    fromFragment: str
-    refStart: int
-    refEnd: int
-
-
 class RegionalConsensus(TypedDict):
     name: str
     refStart: NAPos
@@ -88,13 +71,6 @@ class CodFreqRow(TypedDict):
     gene: GeneText
     position: AAPos
     total: int
-    codon: CodonText
+    codon: str
     count: int
     total_quality_score: int
-
-
-#                                 refStart refEnd
-#                                     v      v
-FragmentInterval = Tuple[List[Tuple[NAPos, NAPos]], Header]
-
-RefAAs = Dict[AAPos, MultiAAText]
