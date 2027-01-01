@@ -22,13 +22,9 @@ from typing import (
 
 from .errors import CodFreqError, CommandError, explain_fastp_error, \
     explain_no_reads
-from .codfreq_types import Profile, PairedFASTQ, CodFreqRow
+from .codfreq_types import Profile, PairedFASTQ
 
-from .sam2codfreq import (
-    sam2codfreq_all,
-    CODFREQ_HEADER
-)
-from .sam2consensus import create_untrans_region_consensus
+from .count_codons import CODFREQ_HEADER, count_codons
 from .cmdwrappers import (
     fastp, cutadapt, ivar, get_programs, get_refinit, get_align
 )
@@ -481,7 +477,6 @@ def align(
     log_format: str,
     autopairing: bool
 ) -> None:
-    row: CodFreqRow
     profile_obj: Profile = json.load(profile)
     if profile_obj.get('version') != REQUIRED_PROFILE_VERSION:
         raise CodFreqError(
@@ -516,26 +511,20 @@ def align(
         )
         if no_reads:
             problems.append(no_reads)
+        codfreq = count_codons(
+            name=pairobj['name'],
+            fnpair=pairobj['pair'],
+            profile=profile_obj,
+            workers=workers,
+            log_format=log_format
+        )
         codfreqfile = name_codfreq(pairobj['name'])
         with open(codfreqfile, 'w', encoding='utf-8-sig') as fp:
             writer = csv.DictWriter(fp, CODFREQ_HEADER)
             writer.writeheader()
-            for row in sam2codfreq_all(
-                name=pairobj['name'],
-                fnpair=pairobj['pair'],
-                profile=profile_obj,
-                workers=workers,
-                log_format=log_format
-            ):
-                writer.writerow({
-                    **row,
-                    'codon': row['codon'].decode(ENCODING)
-                })
-
-        create_untrans_region_consensus(
-            pairobj['name'],
-            profile_obj
-        )
+            writer.writerows(codfreq['rows'])
+        with open(pairobj['name'] + '.untrans.json', 'w') as fp:
+            json.dump(codfreq['untranslated'], fp)
 
     if problems and len(problems) == len(paired_fastqs):
         raise CodFreqError(' '.join(problems))

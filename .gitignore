@@ -3,9 +3,6 @@
 local
 build
 .DS_Store
-*.so
-*.c
-*.o
 *.egg
 *.egg-info
 .*cache*/
