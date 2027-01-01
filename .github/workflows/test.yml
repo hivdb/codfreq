@@ -15,25 +15,29 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v9.0.0
-      # The versions of the Dockerfile
       - uses: mamba-org/setup-micromamba@v3
         with:
-          environment-name: programs
-          create-args: samtools=1.17 minimap2=2.26 fastp=0.23.4 ivar=1.4.2 pigz
-          condarc: |
-            channels: [conda-forge, bioconda]
+          environment-file: programs/main.yml
+      - run: micromamba create --yes --file programs/ivar.yml
       - run: uv sync --locked
       - run: |
-          export PATH="$PATH:$HOME/micromamba/envs/programs/bin"
+          export PATH="$PATH:$HOME/micromamba/envs/programs/bin:$HOME/micromamba/envs/ivar/bin"
           uv run --locked pytest -ra
 
   image:
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {platform: linux/amd64, runner: ubuntu-latest}
+          - {platform: linux/arm64, runner: ubuntu-24.04-arm}
+    name: image (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v9.0.0
-      - run: make build-runner
+      - run: make build-runner PLATFORM=${{ matrix.platform }}
       - name: The programs must start
         run: |
           docker run --rm hivdb/codfreq-runner:latest sh -ec '

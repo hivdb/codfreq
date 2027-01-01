@@ -1,0 +1,6 @@
+# By itself, because its packages need another htslib than samtools
+name: ivar
+channels: [conda-forge, bioconda]
+dependencies:
+  - htslib=1.21
+  - ivar=1.4.4
