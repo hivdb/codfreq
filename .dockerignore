@@ -3,6 +3,7 @@ local
 build
 lambda-controller
 profiles
+refs
 *.egg
 *.egg-info
 codfreq/__pycache__
