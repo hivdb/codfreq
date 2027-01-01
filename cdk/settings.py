@@ -24,6 +24,7 @@ class Settings:
     security_groups: list[str]
     #: Existing ECR repository in the same account and region
     image_repository: str
+    #: The workflow ``deploy.yml`` uses the commit, so it is in no file
     image_tag: str
     #: CPU units, 1024 are one vCPU
     runner_cpu: int

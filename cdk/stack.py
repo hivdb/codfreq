@@ -109,9 +109,9 @@ class CodFreqStack(cdk.Stack):
             cpu=settings.runner_cpu,
             memory_limit_mib=settings.runner_memory,
             ephemeral_storage_gib=settings.runner_disk,
-            # fastp and minimap2 are only in the image for x86-64
+            # Costs 20% less than x86-64. The workflow builds the image for it.
             runtime_platform=ecs.RuntimePlatform(
-                cpu_architecture=ecs.CpuArchitecture.X86_64,
+                cpu_architecture=ecs.CpuArchitecture.ARM64,
                 operating_system_family=ecs.OperatingSystemFamily.LINUX,
             ),
         )

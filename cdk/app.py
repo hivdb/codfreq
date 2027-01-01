@@ -1,8 +1,9 @@
-"""CDK app. ``cdk deploy -c env=staging -c image_tag=v0.3.0``"""
+"""CDK app. ``cdk deploy -c env=staging -c image_tag=<tag>`` or ``cdk deploy -c env=github``"""
 
 import aws_cdk as cdk
 
-from settings import load_settings
+from github import GitHubStack
+from settings import ENVIRONMENTS, load_settings
 from stack import CodFreqStack
 
 
@@ -16,6 +17,13 @@ def main() -> None:
     def get_override(key: str) -> str | None:
         value = app.node.try_get_context(key)
         return None if value is None else str(value)
+
+    if name == 'github':
+        names = sorted(path.stem for path in ENVIRONMENTS.glob('*.toml'))
+        settings = load_settings('prod', {'image_tag': 'unused'}.get)
+        GitHubStack(app, 'CodFreqGitHubStack', settings, names, app.node.try_get_context('provider') != 'existing')
+        app.synth()
+        return
 
     try:
         settings = load_settings(name, get_override)

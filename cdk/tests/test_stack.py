@@ -8,10 +8,18 @@ import aws_cdk as cdk
 import pytest
 from aws_cdk.assertions import Match, Template
 
-from settings import ENVIRONMENTS, load_settings
+from github import GitHubStack
+from settings import ENVIRONMENTS, Settings
+from settings import load_settings as load_settings_file
 from stack import CONTROLLER, PROFILES, CodFreqStack
 
+WORKFLOW = CONTROLLER.parent / '.github' / 'workflows' / 'deploy.yml'
 NAMES = sorted(path.stem for path in ENVIRONMENTS.glob('*.toml'))
+
+
+def load_settings(name: str, **overrides: str) -> Settings:
+    """Load an environment, by default with the tag that the workflow would give"""
+    return load_settings_file(name, {'image_tag': 'abc', **overrides}.get)
 
 
 @pytest.fixture(scope='module', params=NAMES)
@@ -160,7 +168,7 @@ def test_profiles_are_complete(tmp_path: Path) -> None:
 
 def test_overrides() -> None:
     values = {'image_tag': 'v2', 'runner_cpu': '8192', 'subnets': 'a,b', 'protect': 'true'}
-    settings = load_settings('staging', values.get)
+    settings = load_settings('staging', **values)
     assert (settings.image_tag, settings.runner_cpu) == ('v2', 8192)
     assert (settings.subnets, settings.protect) == (['a', 'b'], True)
     template = Template.from_stack(CodFreqStack(cdk.App(), 'Stack', settings))
@@ -172,7 +180,7 @@ def test_overrides() -> None:
 )
 def test_invalid_overrides(key: str, value: str) -> None:
     with pytest.raises(ValueError):
-        load_settings('staging', {key: value}.get)
+        load_settings('staging', **{key: value})
 
 
 def test_invalid_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -180,9 +188,34 @@ def test_invalid_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         load_settings('production')
     text = (ENVIRONMENTS / 'staging.toml').read_text()
     (tmp_path / 'a.toml').write_text(text + 'colour = "red"\n')
-    (tmp_path / 'b.toml').write_text(text.replace('image_tag = "staging"\n', ''))
+    (tmp_path / 'b.toml').write_text(text)
     monkeypatch.setattr('settings.ENVIRONMENTS', tmp_path)
     with pytest.raises(ValueError, match='colour'):
         load_settings('a')
     with pytest.raises(ValueError, match='image_tag'):
-        load_settings('b')
+        load_settings_file('b')
+
+
+def test_runner_is_arm64(template: Template) -> None:
+    """The workflow builds the image only for this architecture"""
+    template.has_resource_properties('AWS::ECS::TaskDefinition', {'RuntimePlatform': {'CpuArchitecture': 'ARM64'}})
+    assert 'PLATFORM=linux/arm64' in WORKFLOW.read_text()
+
+
+@pytest.mark.parametrize('create_provider', [True, False])
+def test_github_roles(create_provider: bool) -> None:
+    """A role trusts only jobs of its own environment in this repository"""
+    stack = GitHubStack(cdk.App(), 'Stack', load_settings('prod'), NAMES, create_provider)
+    template = Template.from_stack(stack)
+    template.resource_count_is('AWS::IAM::OIDCProvider', int(create_provider))
+    roles = {one['Properties']['RoleName']: one for one in template.find_resources('AWS::IAM::Role').values()}
+    assert roles.keys() == {f'CodFreqDeploy-{name}' for name in NAMES}
+    for name in NAMES:
+        (statement,) = roles[f'CodFreqDeploy-{name}']['Properties']['AssumeRolePolicyDocument']['Statement']
+        assert statement['Action'] == 'sts:AssumeRoleWithWebIdentity'
+        (condition,) = statement['Condition'].items()
+        assert condition[0] == 'StringEquals'
+        subjects = condition[1]['token.actions.githubusercontent.com:sub']
+        assert all(one.startswith('repo:hivdb') and one.endswith(f':environment:{name}') for one in subjects)
+        assert condition[1]['token.actions.githubusercontent.com:aud'] == 'sts.amazonaws.com'
+        assert f'options: [{", ".join(reversed(NAMES))}]' in WORKFLOW.read_text()

@@ -20,50 +20,57 @@ keeps the files.
 `staging` does not upload them (`upload_profiles`), because it uses the bucket of
 production. To try a new profile there, upload it under another name.
 
-## Commands
+## Deploying
 
-Needed: `uv`, Node.js and AWS credentials. Run in the root folder:
+Run the workflow [Deploy](https://github.com/hivdb/codfreq/actions/workflows/deploy.yml)
+and choose the environment. It builds the image for arm64, tests it, pushes it with the
+commit as its tag, and deploys the stack. If an image of the commit exists, for example
+because it was tried on `staging`, it is used again. The address of the API is in the
+summary of the run.
+
+To go back to an older version, revert the changes on `main` and run the workflow again.
+
+The image `latest` is not part of this. `make release-runner` still pushes it, for users
+of Docker Hub and for the runner that was made by hand.
+
+To see the changes before a deployment, with `uv`, Node.js and AWS credentials:
 
 ```bash
-make cdk-diff ENV=staging      # what would change
-make cdk-deploy ENV=staging
-make cdk-test
+make cdk-diff ENV=staging ARGS="-c image_tag=<commit>"
 ```
 
-Every setting can be replaced for one deployment:
-
-```bash
-make cdk-deploy ENV=staging ARGS="-c image_tag=v0.4.0 -c runner_cpu=8192"
-```
-
-The controller starts the exact revision of the task definition that was deployed
-with it. With the tag `latest`, a new image is used without a deployment. With a
-fixed tag, a deployment of the previous tag brings back the old version.
+Every setting can be replaced like `image_tag`, for example `-c runner_cpu=8192`.
 
 ## Before the first deployment
 
-Prepare the account, once: `npx aws-cdk@2 bootstrap aws://<account>/us-west-2`.
+Once, with the credentials of an administrator:
+
+1. `npx aws-cdk@2 bootstrap aws://<account>/us-west-2`
+2. In the settings of the repository on GitHub, create the environments `staging` and
+   `prod`. Allow only the branch `main` in both, and add a required reviewer to `prod`.
+3. `make cdk-deploy ENV=github` creates the roles `CodFreqDeploy-staging` and
+   `CodFreqDeploy-prod`. If the account already trusts GitHub (see
+   `aws iam list-open-id-connect-providers`), add `ARGS="-c provider=existing"`.
+
+The rules of step 2 are important. A job in one of these environments can deploy any
+stack with the rights of `cdk bootstrap`, by default those of an administrator. Without
+the rule for branches, everyone who can push a branch to this repository has them.
 
 ## Moving production to this stack
 
 The new resources have other names, so they exist beside the old ones.
 
-1. `make push-runner TAG=staging` builds the image and pushes it. Do not use
-   `make release-runner` here: it replaces the image of production.
-2. `make cdk-deploy ENV=staging` and try the `ApiUrl` that it prints, with a good
-   and a damaged FASTQ file. Example: `curl -d '{}' <ApiUrl>create-task`.
-3. `make cdk-deploy ENV=prod`. The website still uses the old controller. The old
-   runner reads the same profiles, so they must fit it too.
-   `prod` uses the image `latest`, the one of production now. For a newer one, push it
-   with its own tag, for example `make push-runner TAG=v1`, and add
-   `ARGS="-c image_tag=v1"`.
-4. Note the present target of `codfreq-api.hivdb.org`, it is needed to go back:
+1. Deploy `staging` and try its `ApiUrl`, with a good and a damaged FASTQ file. Example:
+   `curl -d '{}' <ApiUrl>create-task`.
+2. Deploy `prod`. The website still uses the old controller. The old runner reads the
+   same profiles, so they must fit it too.
+3. Note the present target of `codfreq-api.hivdb.org`, it is needed to go back:
 
    ```bash
    aws apigateway get-base-path-mappings --region us-west-2 --domain-name codfreq-api.hivdb.org
    ```
 
-5. When no task is running, point the domain to the new API. The ID is the first
+4. When no task is running, point the domain to the new API. The ID is the first
    part of `ApiUrl`. The controller cannot follow tasks that the old one started;
    finished tasks still open, they are in the same bucket.
 
@@ -73,7 +80,7 @@ The new resources have other names, so they exist beside the old ones.
      --patch-operations op=replace,path=/restapiId,value=<ID> op=replace,path=/stage,value=prod
    ```
 
-To go back, run the last command with the values of step 4.
+To go back, run the last command with the values of step 3.
 
 After some weeks, remove the old function, API and task definition by hand, and
 `lambda-controller/*.sh` with the targets `init-controller` and

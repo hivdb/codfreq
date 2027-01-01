@@ -8,8 +8,6 @@ cluster = "codfreq-runner"
 subnets = ["subnet-02f7aeefbe32139e6", "subnet-0d99ba6fe930466bc"]
 security_groups = ["sg-0ab407848018a5604"]
 image_repository = "hivdb/codfreq-runner"
-# Pushed with "make push-runner TAG=staging". Production uses "latest".
-image_tag = "staging"
 # CPU and memory like the task definition codfreq-runner:5; its disk has only 20 GiB,
 # too little for large FASTQ files. 200 is the limit of Fargate.
 runner_cpu = 4096
