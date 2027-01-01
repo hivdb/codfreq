@@ -16,3 +16,4 @@ runner_memory = 12288
 runner_disk = 200
 log_retention_days = 30
 protect = true
+upload_profiles = true

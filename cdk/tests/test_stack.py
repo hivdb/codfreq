@@ -9,7 +9,7 @@ import pytest
 from aws_cdk.assertions import Match, Template
 
 from settings import ENVIRONMENTS, load_settings
-from stack import CONTROLLER, CodFreqStack
+from stack import CONTROLLER, PROFILES, CodFreqStack
 
 NAMES = sorted(path.stem for path in ENVIRONMENTS.glob('*.toml'))
 
@@ -21,7 +21,8 @@ def template(request: pytest.FixtureRequest) -> Template:
 
 
 def get_environment(template: Template) -> dict[str, object]:
-    (function,) = template.find_resources('AWS::Lambda::Function').values()
+    functions = template.find_resources('AWS::Lambda::Function', {'Properties': {'Handler': 'main.dispatch'}})
+    (function,) = functions.values()
     environment: dict[str, object] = function['Properties']['Environment']['Variables']
     return environment
 
@@ -29,7 +30,8 @@ def get_environment(template: Template) -> dict[str, object]:
 def test_nothing_shared_is_created(template: Template) -> None:
     """Deleting the stack must not touch data or the network"""
     services = {one['Type'].split('::')[1] for one in template.to_json()['Resources'].values()}
-    assert services == {'ApiGateway', 'ECS', 'IAM', 'Lambda', 'Logs'}
+    # The last one uploads the profiles
+    assert services - {'CDKBucketDeployment'} == {'ApiGateway', 'ECS', 'IAM', 'Lambda', 'Logs'}
     template.resource_count_is('AWS::ECS::Cluster', 0)
 
 
@@ -60,8 +62,9 @@ def test_controller_finds_the_runner(template: Template) -> None:
 def test_permissions(template: Template) -> None:
     statements = [
         statement
-        for policy in template.find_resources('AWS::IAM::Policy').values()
+        for name, policy in template.find_resources('AWS::IAM::Policy').items()
         for statement in policy['Properties']['PolicyDocument']['Statement']
+        if not name.startswith('ProfilesRole')
     ]
     actions: set[str] = set()
     for statement in statements:
@@ -102,6 +105,59 @@ def test_production_is_protected() -> None:
     Template.from_stack(stack).all_resources('AWS::Logs::LogGroup', {'DeletionPolicy': 'Retain'})
 
 
+def test_only_production_uploads_profiles() -> None:
+    """Both use the same bucket, so a test must not change the profiles of production"""
+    kind = 'Custom::CDKBucketDeployment'
+    stacks = {one: Template.from_stack(CodFreqStack(cdk.App(), 'Stack', load_settings(one))) for one in NAMES}
+    stacks['staging'].resource_count_is(kind, 0)
+    template = stacks['prod']
+    template.resource_count_is(kind, 1)
+    template.has_resource_properties(
+        kind,
+        {
+            'DestinationBucketName': get_environment(template)['S3_BUCKET'],
+            'DestinationBucketKeyPrefix': 'profiles',
+            'Prune': True,
+            # Files stay if the stack is deleted
+            'RetainOnDelete': Match.absent(),
+        },
+    )
+    (upload,) = template.find_resources(kind)
+    for resource in ('AWS::ECS::TaskDefinition', 'AWS::Lambda::Function'):
+        template.has_resource(resource, {'DependsOn': Match.array_with([upload])})
+
+
+def test_upload_can_change_only_profiles() -> None:
+    """The bucket also has the files of the users"""
+    app = cdk.App()
+    template = Template.from_stack(CodFreqStack(app, 'Stack', load_settings('prod')))
+    policies = template.find_resources('AWS::IAM::Policy')
+    (policy,) = [one for name, one in policies.items() if name.startswith('ProfilesRole')]
+    for statement in policy['Properties']['PolicyDocument']['Statement']:
+        actions = statement['Action']
+        actions = [actions] if isinstance(actions, str) else actions
+        if 's3:PutObject' in actions or 's3:DeleteObject' in actions:
+            assert json.dumps(statement['Resource']).endswith('/profiles/*"]]}')
+        else:
+            assert {one for one in actions if one.startswith('s3:')} <= {'s3:GetObject', 's3:ListBucket'}
+    (upload,) = template.find_resources('Custom::CDKBucketDeployment').values()
+    (source,) = upload['Properties']['SourceBucketNames']
+    assert f':s3:::{source}/*' in json.dumps(policy)
+
+
+def test_profiles_are_complete(tmp_path: Path) -> None:
+    """The uploaded files are those of the folder, because others are deleted from the bucket"""
+    app = cdk.App(outdir=str(tmp_path))
+    CodFreqStack(app, 'Stack', load_settings('prod'))
+    app.synth()
+    uploaded = {
+        path.name: path.read_bytes()
+        for path in tmp_path.glob('asset.*/*.json')
+        if (path.parent / 'HIV1.json').exists()
+    }
+    assert uploaded == {path.name: path.read_bytes() for path in PROFILES.iterdir()}
+
+
 def test_overrides() -> None:
     values = {'image_tag': 'v2', 'runner_cpu': '8192', 'subnets': 'a,b', 'protect': 'true'}
     settings = load_settings('staging', values.get)
@@ -124,7 +180,7 @@ def test_invalid_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         load_settings('production')
     text = (ENVIRONMENTS / 'staging.toml').read_text()
     (tmp_path / 'a.toml').write_text(text + 'colour = "red"\n')
-    (tmp_path / 'b.toml').write_text(text.replace('image_tag = "latest"\n', ''))
+    (tmp_path / 'b.toml').write_text(text.replace('image_tag = "staging"\n', ''))
     monkeypatch.setattr('settings.ENVIRONMENTS', tmp_path)
     with pytest.raises(ValueError, match='colour'):
         load_settings('a')

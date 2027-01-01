@@ -9,11 +9,14 @@ from aws_cdk import aws_ecs as ecs
 from aws_cdk import aws_iam as iam
 from aws_cdk import aws_lambda as lambda_
 from aws_cdk import aws_logs as logs
+from aws_cdk import aws_s3 as s3
+from aws_cdk import aws_s3_deployment as s3_deployment
 from constructs import Construct
 
 from settings import Settings
 
 CONTROLLER = Path(__file__).parents[1] / 'lambda-controller'
+PROFILES = Path(__file__).parents[1] / 'profiles'
 CONTAINER = 'codfreq-runner'
 
 
@@ -21,7 +24,8 @@ class CodFreqStack(cdk.Stack):
     """Everything that a new version of codfreq replaces.
 
     The bucket, the cluster, the network and the image repository exist already.
-    The stack only refers to them, so it can never delete them.
+    The stack only refers to them, so it can never delete them. In the bucket it
+    writes only the profiles, and only if ``upload_profiles`` is set.
     """
 
     def __init__(self, scope: Construct, construct_id: str, settings: Settings) -> None:
@@ -38,6 +42,11 @@ class CodFreqStack(cdk.Stack):
         task = self._create_runner(log_group)
         controller = self._create_controller(task, log_group)
         self._create_api(controller)
+        if settings.upload_profiles:
+            # First, so that nothing else changes if the upload fails
+            profiles = self._upload_profiles()
+            task.node.add_dependency(profiles)
+            controller.node.add_dependency(profiles)
 
     def _create_log_group(self, construct_id: str, name: str) -> logs.LogGroup:
         policy = cdk.RemovalPolicy.RETAIN if self.settings.protect else cdk.RemovalPolicy.DESTROY
@@ -61,6 +70,35 @@ class CodFreqStack(cdk.Stack):
             (['s3:PutObject'], [f'{bucket}/tasks/*']),
         ):
             role.grant_principal.add_to_principal_policy(iam.PolicyStatement(actions=actions, resources=resources))
+
+    def _upload_profiles(self) -> s3_deployment.BucketDeployment:
+        """Make ``profiles/`` in the bucket equal to the folder in this repository."""
+        name = f'{self.settings.name_prefix}Profiles'
+        log_group = self._create_log_group('ProfilesLogs', f'/{name}')
+        role = iam.Role(self, 'ProfilesRole', assumed_by=iam.ServicePrincipal('lambda.amazonaws.com'))
+        source = s3_deployment.Source.asset(str(PROFILES), exclude=['*', '!*.json'])
+        bucket = f'arn:{self.partition}:s3:::{self.settings.bucket}'
+        # Where ``cdk deploy`` puts the zip file with the profiles
+        assets = f'arn:{self.partition}:s3:::cdk-{cdk.DefaultStackSynthesizer.DEFAULT_QUALIFIER}-assets-'
+        assets += f'{self.settings.account}-{self.settings.region}'
+        for actions, resources in (
+            (['s3:GetObject'], [f'{assets}/*']),
+            (['s3:ListBucket'], [bucket]),
+            (['s3:GetObject', 's3:PutObject', 's3:DeleteObject'], [f'{bucket}/profiles/*']),
+            (['logs:CreateLogStream', 'logs:PutLogEvents'], [log_group.log_group_arn]),
+        ):
+            role.add_to_principal_policy(iam.PolicyStatement(actions=actions, resources=resources))
+        return s3_deployment.BucketDeployment(
+            self,
+            'Profiles',
+            sources=[source],
+            destination_bucket=s3.Bucket.from_bucket_name(self, 'Bucket', self.settings.bucket),
+            destination_key_prefix='profiles',
+            log_group=log_group,
+            # By itself, CDK would allow to delete everything in the bucket, also the
+            # files of the users
+            role=role.without_policy_updates(),
+        )
 
     def _create_runner(self, log_group: logs.LogGroup) -> ecs.FargateTaskDefinition:
         settings = self.settings

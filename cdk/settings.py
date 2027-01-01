@@ -2,7 +2,7 @@
 
 import tomllib
 from collections.abc import Callable
-from dataclasses import dataclass, fields
+from dataclasses import MISSING, dataclass, fields
 from pathlib import Path
 
 ENVIRONMENTS = Path(__file__).parent / 'environments'
@@ -34,6 +34,9 @@ class Settings:
     log_retention_days: int
     #: Refuse to delete the stack
     protect: bool = False
+    #: Replace the profiles in the bucket with those of this repository. Only for
+    #: production, because the environments share the bucket.
+    upload_profiles: bool = False
 
     def __post_init__(self) -> None:
         """Find mistakes before the deployment does.
@@ -77,7 +80,7 @@ def load_settings(name: str, get_override: Callable[[str], str | None] = lambda 
         else:
             values[key] = text
     unknown = values.keys() - types.keys()
-    missing = {one for one in types if one != 'protect'} - values.keys()
+    missing = {one.name for one in fields(Settings) if one.default is MISSING} - values.keys()
     if unknown or missing:
         raise ValueError(f'{path.name}: unknown {sorted(unknown)}, missing {sorted(missing)}')
     return Settings(**values)
