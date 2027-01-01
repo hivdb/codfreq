@@ -26,29 +26,6 @@ analysis.
 - [SRR6937100](https://github.com/hivdb/codfreq-sra-hiv/blob/main/codfreqs/SRR6937100.codfreq.gz)
 - [DRR030302](https://github.com/hivdb/codfreq-sra-hiv/blob/main/codfreqs/DRR030302.codfreq.gz)
 
-<!--
-## Create `.codfreq` file from `.sam`/`.bam` file
-
-The `.sam` or `.bam` files are the alignment output from many multiple sequence alignment tools such as Bowtie2, BWA, SNAP, etc.
-
-1. Install Docker CE (https://docs.docker.com/install/).
-
-2. Download script:
-
-   ```bash
-   sudo curl -sL https://raw.githubusercontent.com/hivdb/codfreq/master/bin/sam2codfreq-docker -o /usr/local/bin/sam2codfreq
-   sudo chmod +x /usr/local/bin/sam2codfreq
-   ```
-
-3. Use following command to process FASTQ files and generate CodFreq files.
-
-   ```bash
-   sam2codfreq /path/to/folders/containing/sam-bam/files
-   ```
-   The script will automatically find every file named with an extension of `.sam` or `.bam`, then extract the codon freqency
-   table into `.codfreq` file.
--->
-
 ## Create `.codfreq` file from `.fastq`/`.fastq.gz` file
 
 1. Install Docker CE (https://docs.docker.com/install/).
