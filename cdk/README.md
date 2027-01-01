@@ -5,28 +5,27 @@ A [CDK](https://docs.aws.amazon.com/cdk/v2/guide/) stack with both parts of CodF
 - the controller: API Gateway and a Lambda function (`lambda-controller/main.py`, Python 3.13);
 - the runner: the Fargate task definition of the Docker image.
 
-Each environment is a file in `environments/`. The stack only refers to the
+The settings are in `environments/prod.toml`. Another environment would be another file
+there, with its own `name_prefix`. The stack only refers to the
 bucket, the ECS cluster, the network and the image repository. It never creates,
 changes or deletes them, except for the profiles in the bucket.
 
 ## Profiles
 
-A deployment of `prod` makes `profiles/` in the bucket equal to the folder
+A deployment makes `profiles/` in the bucket equal to the folder
 `profiles/` of this repository, like `make deploy-profiles`: files that are not in
 the folder are deleted. This happens before the controller and the runner change,
 and only if the folder has changed since the last deployment. Deleting the stack
 keeps the files.
 
-`staging` does not upload them (`upload_profiles`), because it uses the bucket of
-production. To try a new profile there, upload it under another name.
+An environment that shares the bucket of production must not upload them
+(`upload_profiles`).
 
 ## Deploying
 
-Run the workflow [Deploy](https://github.com/hivdb/codfreq/actions/workflows/deploy.yml)
-and choose the environment. It builds the image for arm64, tests it, pushes it with the
-commit as its tag, and deploys the stack. If an image of the commit exists, for example
-because it was tried on `staging`, it is used again. The address of the API is in the
-summary of the run.
+Run the workflow [Deploy](https://github.com/hivdb/codfreq/actions/workflows/deploy.yml).
+It builds the image for arm64, tests it, pushes it with the commit as its tag, and
+deploys the stack. The address of the API is in the summary of the run.
 
 To go back to an older version, revert the changes on `main` and run the workflow again.
 
@@ -36,7 +35,7 @@ of Docker Hub and for the runner that was made by hand.
 To see the changes before a deployment, with `uv`, Node.js and AWS credentials:
 
 ```bash
-make cdk-diff ENV=staging ARGS="-c image_tag=<commit>"
+make cdk-diff ENV=prod ARGS="-c image_tag=<commit>"
 ```
 
 Every setting can be replaced like `image_tag`, for example `-c runner_cpu=8192`.
@@ -46,24 +45,23 @@ Every setting can be replaced like `image_tag`, for example `-c runner_cpu=8192`
 Once, with the credentials of an administrator:
 
 1. `npx aws-cdk@2 bootstrap aws://<account>/us-west-2`
-2. In the settings of the repository on GitHub, create the environments `staging` and
-   `prod`. Allow only the branch `main` in both, and add a required reviewer to `prod`.
-3. `make cdk-deploy ENV=github` creates the roles `CodFreqDeploy-staging` and
-   `CodFreqDeploy-prod`. If the account already trusts GitHub (see
+2. In the settings of the repository on GitHub, create the environment `prod`. Allow
+   only the branch `main` in it, and add a required reviewer.
+3. `make cdk-deploy ENV=github` creates the role `CodFreqDeploy-prod`. If the account already trusts GitHub (see
    `aws iam list-open-id-connect-providers`), add `ARGS="-c provider=existing"`.
 
-The rules of step 2 are important. A job in one of these environments can deploy any
+The rules of step 2 are important. A job in this environment can deploy any
 stack with the rights of `cdk bootstrap`, by default those of an administrator. Without
 the rule for branches, everyone who can push a branch to this repository has them.
 
 ## Moving production to this stack
 
-The new resources have other names, so they exist beside the old ones.
+The new resources have other names, so they exist beside the old ones. Until step 4 the
+website uses the old controller.
 
-1. Deploy `staging` and try its `ApiUrl`, with a good and a damaged FASTQ file. Example:
+1. Deploy. The old runner reads the same profiles, so they must fit it too.
+2. Try the new `ApiUrl`, with a good and a damaged FASTQ file. Example:
    `curl -d '{}' <ApiUrl>create-task`.
-2. Deploy `prod`. The website still uses the old controller. The old runner reads the
-   same profiles, so they must fit it too.
 3. Note the present target of `codfreq-api.hivdb.org`, it is needed to go back:
 
    ```bash
@@ -81,6 +79,8 @@ The new resources have other names, so they exist beside the old ones.
    ```
 
 To go back, run the last command with the values of step 3.
+
+From then on, a deployment changes what the website uses at once.
 
 After some weeks, remove the old function, API and task definition by hand, and
 `lambda-controller/*.sh` with the targets `init-controller` and

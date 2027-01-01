@@ -40,9 +40,9 @@ debug-runner:
 deploy-profiles:
 	@aws s3 sync profiles s3://codfreq-assets.hivdb.org/profiles --delete
 
-# For example: make cdk-diff ENV=staging ARGS="-c image_tag=<commit>"
+# For example: make cdk-diff ENV=prod ARGS="-c image_tag=<commit>"
 cdk-%:
-	@test -n "$(ENV)" || (echo "Choose an environment: ENV=staging, ENV=prod or ENV=github"; exit 1)
+	@test -n "$(ENV)" || (echo "Choose an environment: ENV=prod or ENV=github"; exit 1)
 	@cd cdk && npx --yes aws-cdk@2.1153.0 $* -c env=$(ENV) $(ARGS)
 
 cdk-test:

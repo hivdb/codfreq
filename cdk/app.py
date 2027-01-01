@@ -1,4 +1,4 @@
-"""CDK app. ``cdk deploy -c env=staging -c image_tag=<tag>`` or ``cdk deploy -c env=github``"""
+"""CDK app. ``cdk deploy -c env=prod -c image_tag=<tag>`` or ``cdk deploy -c env=github``"""
 
 import aws_cdk as cdk
 
@@ -12,7 +12,7 @@ def main() -> None:
     app = cdk.App()
     name = app.node.try_get_context('env')
     if not name:
-        raise SystemExit('choose an environment: -c env=staging')
+        raise SystemExit('choose an environment: -c env=prod')
 
     def get_override(key: str) -> str | None:
         value = app.node.try_get_context(key)

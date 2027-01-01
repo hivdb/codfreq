@@ -1,20 +1,13 @@
 name: Deploy
-run-name: Deploy ${{ github.ref_name }} to ${{ inputs.environment }}
 
 on:
   workflow_dispatch:
-    inputs:
-      environment:
-        description: Where to deploy
-        type: choice
-        options: [staging, prod]
-        default: staging
 
 permissions:
   contents: read
   id-token: write
 
-concurrency: deploy-${{ inputs.environment }}
+concurrency: deploy
 
 jobs:
   deploy:
@@ -22,7 +15,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
     # Its rules on GitHub decide who can deploy which branch
-    environment: ${{ inputs.environment }}
+    environment: prod
     env:
       IMAGE: 931437602538.dkr.ecr.us-west-2.amazonaws.com/hivdb/codfreq-runner:${{ github.sha }}
     steps:
@@ -31,10 +24,10 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
-          role-to-assume: arn:aws:iam::931437602538:role/CodFreqDeploy-${{ inputs.environment }}
+          role-to-assume: arn:aws:iam::931437602538:role/CodFreqDeploy-prod
           aws-region: us-west-2
       - uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
-      # prod gets the image that was tried on staging if the commit is the same
+      # It exists if an earlier run failed after the push
       - name: Look for the image of this commit
         id: image
         run: |
@@ -55,8 +48,6 @@ jobs:
           docker push "$IMAGE"
       - name: Deploy
         run: |
-          make cdk-deploy ENV="$ENVIRONMENT" \
+          make cdk-deploy ENV=prod \
             ARGS="-c image_tag=$GITHUB_SHA --require-approval never --outputs-file outputs.json"
           { echo '```json'; cat cdk/outputs.json; echo; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-        env:
-          ENVIRONMENT: ${{ inputs.environment }}

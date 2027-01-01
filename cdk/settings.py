@@ -10,7 +10,7 @@ ENVIRONMENTS = Path(__file__).parent / 'environments'
 
 @dataclass(frozen=True, kw_only=True)
 class Settings:
-    """What differs between the environments."""
+    """What can differ between environments."""
 
     account: str
     region: str
@@ -35,8 +35,8 @@ class Settings:
     log_retention_days: int
     #: Refuse to delete the stack
     protect: bool = False
-    #: Replace the profiles in the bucket with those of this repository. Only for
-    #: production, because the environments share the bucket.
+    #: Replace the profiles in the bucket with those of this repository. An
+    #: environment that shares the bucket of production must not do this.
     upload_profiles: bool = False
 
     def __post_init__(self) -> None:

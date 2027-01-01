@@ -96,29 +96,15 @@ def test_browser_can_read_errors(template: Template) -> None:
     )
 
 
-def test_environments_can_exist_together() -> None:
-    """Names of resources must differ, both use the same account"""
-    names: list[set[str]] = []
-    for one in NAMES:
-        resources = Template.from_stack(CodFreqStack(cdk.App(), 'Stack', load_settings(one))).to_json()['Resources']
-        keys = ('FunctionName', 'LogGroupName', 'Family', 'Name')
-        values = [resource.get('Properties', {}).get(key) for resource in resources.values() for key in keys]
-        names.append({value for value in values if isinstance(value, str)})
-    assert len(names) == 2 and all(names) and not names[0] & names[1]
-
-
 def test_production_is_protected() -> None:
     stack = CodFreqStack(cdk.App(), 'Stack', load_settings('prod'))
     assert stack.termination_protection
     Template.from_stack(stack).all_resources('AWS::Logs::LogGroup', {'DeletionPolicy': 'Retain'})
 
 
-def test_only_production_uploads_profiles() -> None:
-    """Both use the same bucket, so a test must not change the profiles of production"""
+def test_profiles_are_uploaded_before_the_rest() -> None:
     kind = 'Custom::CDKBucketDeployment'
-    stacks = {one: Template.from_stack(CodFreqStack(cdk.App(), 'Stack', load_settings(one))) for one in NAMES}
-    stacks['staging'].resource_count_is(kind, 0)
-    template = stacks['prod']
+    template = Template.from_stack(CodFreqStack(cdk.App(), 'Stack', load_settings('prod')))
     template.resource_count_is(kind, 1)
     template.has_resource_properties(
         kind,
@@ -133,6 +119,13 @@ def test_only_production_uploads_profiles() -> None:
     (upload,) = template.find_resources(kind)
     for resource in ('AWS::ECS::TaskDefinition', 'AWS::Lambda::Function'):
         template.has_resource(resource, {'DependsOn': Match.array_with([upload])})
+
+
+def test_profiles_are_not_uploaded_without_the_setting() -> None:
+    """Another environment can share the bucket of production"""
+    settings = load_settings('prod', upload_profiles='false')
+    template = Template.from_stack(CodFreqStack(cdk.App(), 'Stack', settings))
+    template.resource_count_is('Custom::CDKBucketDeployment', 0)
 
 
 def test_upload_can_change_only_profiles() -> None:
@@ -167,10 +160,10 @@ def test_profiles_are_complete(tmp_path: Path) -> None:
 
 
 def test_overrides() -> None:
-    values = {'image_tag': 'v2', 'runner_cpu': '8192', 'subnets': 'a,b', 'protect': 'true'}
-    settings = load_settings('staging', **values)
+    values = {'image_tag': 'v2', 'runner_cpu': '8192', 'subnets': 'a,b', 'protect': 'false'}
+    settings = load_settings('prod', **values)
     assert (settings.image_tag, settings.runner_cpu) == ('v2', 8192)
-    assert (settings.subnets, settings.protect) == (['a', 'b'], True)
+    assert (settings.subnets, settings.protect) == (['a', 'b'], False)
     template = Template.from_stack(CodFreqStack(cdk.App(), 'Stack', settings))
     assert '/codfreq-runner:v2' in json.dumps(template.to_json())
 
@@ -180,13 +173,13 @@ def test_overrides() -> None:
 )
 def test_invalid_overrides(key: str, value: str) -> None:
     with pytest.raises(ValueError):
-        load_settings('staging', **{key: value})
+        load_settings('prod', **{key: value})
 
 
 def test_invalid_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    with pytest.raises(ValueError, match='use one of prod, staging'):
+    with pytest.raises(ValueError, match='use one of prod'):
         load_settings('production')
-    text = (ENVIRONMENTS / 'staging.toml').read_text()
+    text = (ENVIRONMENTS / 'prod.toml').read_text()
     (tmp_path / 'a.toml').write_text(text + 'colour = "red"\n')
     (tmp_path / 'b.toml').write_text(text)
     monkeypatch.setattr('settings.ENVIRONMENTS', tmp_path)
@@ -218,4 +211,4 @@ def test_github_roles(create_provider: bool) -> None:
         subjects = condition[1]['token.actions.githubusercontent.com:sub']
         assert all(one.startswith('repo:hivdb') and one.endswith(f':environment:{name}') for one in subjects)
         assert condition[1]['token.actions.githubusercontent.com:aud'] == 'sts.amazonaws.com'
-        assert f'options: [{", ".join(reversed(NAMES))}]' in WORKFLOW.read_text()
+        assert f'role/CodFreqDeploy-{name}\n' in WORKFLOW.read_text()
