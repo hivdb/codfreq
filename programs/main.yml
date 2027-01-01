@@ -1,0 +1,8 @@
+# Programs of the pipeline, for the Docker image and the tests
+name: programs
+channels: [conda-forge, bioconda]
+dependencies:
+  - fastp=1.4.0
+  - minimap2=2.31
+  - pigz=2.8
+  - samtools=1.25

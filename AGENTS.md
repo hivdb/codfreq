@@ -5,6 +5,7 @@ This repo uses automation agents (local or CI) to keep code healthy and consiste
 ## Targets (what agents must ensure)
 - **Package management**: `uv` is the only environment and dependency manager. Dependencies are in `pyproject.toml`, `uv.lock` pins them. Work on every read belongs in post-align (Rust), so there is nothing to compile here.
 - **Python**: use **Python 3.13**, also in the `Dockerfile` and CI.
+- **Programs**: fastp, minimap2, samtools and ivar come from bioconda. `programs/*.yml` has their versions, for the `Dockerfile` and CI.
 - **Static checks**: enforce `mypy` and `flake8` on all tracked Python files.
 - **Tests**: run `pytest`. Never renew the expected codon counts in `tests/regression` to make a failing test pass. Renew them only for a wanted change, after reviewing every difference (see `tests/regression/generate.py`).
 - **Deployment**: `cdk/` has its own environment and tests (`make cdk-test`), see `cdk/README.md`.
