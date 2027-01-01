@@ -12,11 +12,10 @@ changes or deletes them, except for the profiles in the bucket.
 
 ## Profiles
 
-A deployment makes `profiles/` in the bucket equal to the folder
-`profiles/` of this repository, like `make deploy-profiles`: files that are not in
-the folder are deleted. This happens before the controller and the runner change,
-and only if the folder has changed since the last deployment. Deleting the stack
-keeps the files.
+A deployment makes `profiles/` in the bucket equal to the folder `profiles/` of this
+repository: files that are not in the folder are deleted. This happens before the
+controller and the runner change, and only if the folder has changed since the last
+deployment. Deleting the stack keeps the files.
 
 An environment that shares the bucket of production must not upload them
 (`upload_profiles`).
@@ -29,8 +28,11 @@ deploys the stack. The address of the API is in the summary of the run.
 
 To go back to an older version, revert the changes on `main` and run the workflow again.
 
-The image `latest` is not part of this. `make release-runner` still pushes it, for users
-of Docker Hub and for the runner that was made by hand.
+Production is deployed only in this way, so `make cdk-deploy ENV=prod` works only in the
+workflow.
+
+The image `latest` on Docker Hub is not part of this. `make release-runner` pushes it, for
+users of `bin-wrapper/align-all-docker`.
 
 To see the changes before a deployment, with `uv`, Node.js and AWS credentials:
 
@@ -82,6 +84,4 @@ To go back, run the last command with the values of step 3.
 
 From then on, a deployment changes what the website uses at once.
 
-After some weeks, remove the old function, API and task definition by hand, and
-`lambda-controller/*.sh` with the targets `init-controller` and
-`deploy-controller` from this repository.
+After some weeks, remove the old function, API and task definition by hand.

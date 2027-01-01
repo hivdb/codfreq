@@ -12,7 +12,7 @@ from botocore.exceptions import ClientError
 
 
 # The settings come from the CDK stack. The defaults are those of the function
-# that was created with init_lambda.sh, which has no environment variables.
+# that was made before it, which has no environment variables.
 ECS_REGION = os.environ.get('ECS_REGION', 'us-west-2')
 ECS_CLUSTER = os.environ.get('ECS_CLUSTER', 'codfreq-runner')
 ECS_TASK_DEFINITION = os.environ.get('ECS_TASK_DEFINITION', 'codfreq-runner')
