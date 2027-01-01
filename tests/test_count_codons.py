@@ -13,9 +13,9 @@ from pathlib import Path
 import pysam  # type: ignore
 import pytest
 
-from codfreq.codonalign_reads import codonalign_reads, get_postalign_command, split_config
+from codfreq.count_codons import get_gene_options, run_postalign, split_config
 
-from .regression.common import READ_SETS, load_profile, load_xz, run_sam
+from .regression.common import load_profile, run_sam
 from .regression.crafted_cases import SamBuilder
 
 PR = 2253
@@ -30,10 +30,6 @@ def count(sam: SamBuilder, tmp_path: Path, gene: str) -> dict[int, dict[str, int
         if row['gene'] == gene:
             codons.setdefault(int(row['position']), {})[row['codon']] = int(row['count'])
     return {pos: one for pos, one in codons.items() if any(len(codon) != 3 or '-' in codon for codon in one)}
-
-
-def describe(read: pysam.AlignedSegment) -> tuple:
-    return read.query_name, read.flag, tuple(read.get_aligned_pairs(matches_only=True)), read.query_sequence, read.qual
 
 
 def test_minority_deletion_moves_to_the_codon(tmp_path: Path) -> None:
@@ -110,38 +106,6 @@ def test_no_reads(tmp_path: Path) -> None:
     assert codfreq.count('\n') == 1
 
 
-@pytest.mark.parametrize('name', READ_SETS)
-def test_reads_without_gaps_do_not_change(name: str, tmp_path: Path) -> None:
-    profile = load_profile(READ_SETS[name][0])
-    lines = load_xz(f'{name}.sam.xz').splitlines(keepends=True)
-    sam = ''.join(line for line in lines if line[0] == '@' or not set('ID') & set(line.split('\t')[5]))
-    (tmp_path / 'in.sam').write_text(sam)
-    bam = str(tmp_path / 'in.bam')
-    pysam.sort('-o', bam, str(tmp_path / 'in.sam'))
-    pysam.index(bam)
-    for ref in profile['fragmentConfig']:
-        if 'refSequence' not in ref:
-            continue
-        refpath = tmp_path / 'ref.fa'
-        refpath.write_text(f'>{ref["fragmentName"]}\n{ref["refSequence"]}\n')
-        for fragment in profile['fragmentConfig']:
-            if fragment.get('fromFragment') != ref['fragmentName'] or fragment.get('codonAlignment') is False:
-                continue
-            out = str(tmp_path / 'out.bam')
-            codonalign_reads(bam, out, str(refpath), ref, fragment)
-            with pysam.AlignmentFile(bam) as before, pysam.AlignmentFile(out) as after:
-                # reads between two exons may be left out
-                expected, found = (
-                    {
-                        describe(read)
-                        for read in reads
-                        if any(read.get_overlap(start - 1, end) for start, end in fragment['refRanges'])
-                    }
-                    for reads in (before, after)
-                )
-                assert found == expected
-
-
 def test_split_config() -> None:
     # one range, scores count from the start of the gene
     score = '207/3ins:20,207/6ins:30,300del:5'
@@ -177,22 +141,23 @@ def test_every_gene_starts_in_its_reading_frame(name: str) -> None:
 
 
 def test_default_settings() -> None:
-    command = get_postalign_command('ref.fa', {'refRanges': [(1, 9)]})
-    assert Counter(command)['codon-alignment'] == 1
-    assert command[command.index('--min-gap-distance') + 1] == '30'
-    assert command[command.index('--window-size') + 1] == '10'
-    assert '--keep-frameshifts' in command
-    assert '--compare-reads' in command
+    options = get_gene_options({'geneName': 'a', 'refRanges': [(1, 9)]})
+    assert Counter(options)['codon-alignment'] == 1
+    assert options[options.index('--min-gap-distance') + 1] == '30'
+    assert options[options.index('--window-size') + 1] == '10'
+    assert options[options.index('--gene') + 1] == 'a:1-9'
+    assert '--keep-frameshifts' in options
+    assert '--compare-reads' in options
 
 
-def test_failures_are_reported(tmp_path: Path) -> None:
-    ref = {'fragmentName': 'ref', 'refSequence': 'ACGTACGTA'}
+@pytest.mark.parametrize('bam', ['missing.bam', 'empty.bam'])
+def test_failures_are_reported(bam: str, tmp_path: Path) -> None:
+    """Either program can fail"""
     (tmp_path / 'ref.fa').write_text('>ref\nACGTACGTA\n')
-    with pytest.raises(subprocess.CalledProcessError):
-        codonalign_reads(
-            str(tmp_path / 'missing.bam'),
-            str(tmp_path / 'out.bam'),
-            str(tmp_path / 'ref.fa'),
-            ref,  # type: ignore[arg-type]
-            {'refRanges': [(1, 9)]},
-        )
+    (tmp_path / 'empty.sam').write_text('@SQ\tSN:ref\tLN:9\n')
+    pysam.sort('-o', str(tmp_path / 'empty.bam'), str(tmp_path / 'empty.sam'))
+    pysam.index(str(tmp_path / 'empty.bam'))
+    options = ['save-codfreq', '--gene', 'a:1-9' if bam == 'missing.bam' else 'a:9-1']
+    with pytest.raises(subprocess.CalledProcessError) as error:
+        run_postalign(str(tmp_path / bam), str(tmp_path / 'ref.fa'), ['ref'], options)
+    assert error.value.cmd[0].endswith('samtools') == (bam == 'missing.bam')

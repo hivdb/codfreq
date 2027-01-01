@@ -9,9 +9,8 @@ from pathlib import Path
 
 import pysam  # type: ignore
 
+from codfreq.count_codons import CODFREQ_HEADER, count_codons
 from codfreq.filename_helper import name_bamfile
-from codfreq.sam2codfreq import CODFREQ_HEADER, sam2codfreq_all
-from codfreq.sam2consensus import create_untrans_region_consensus
 
 DATA = Path(__file__).parent / 'data'
 PROFILES = Path(__file__).parents[2] / 'profiles'
@@ -57,7 +56,7 @@ def main_reference(profile: dict) -> tuple[str, str]:
     return name, seq
 
 
-def run_sam(sam: str, profile_name: str, workdir: str, **options: int) -> tuple[str, str]:
+def run_sam(sam: str, profile_name: str, workdir: str) -> tuple[str, str]:
     """Count the codons of a SAM text like ``fastq2codfreq`` does after the alignment.
 
     :returns: content of the ``.codfreq`` and of the ``.untrans.json`` file
@@ -74,8 +73,6 @@ def run_sam(sam: str, profile_name: str, workdir: str, **options: int) -> tuple[
     output = io.StringIO()
     writer = csv.DictWriter(output, CODFREQ_HEADER, lineterminator='\n')
     writer.writeheader()
-    for row in sam2codfreq_all(name, ('reads.fastq', None), profile, workers=2, log_format='json', **options):
-        writer.writerow({**row, 'codon': row['codon'].decode()})
-    create_untrans_region_consensus(name, profile)
-    with open(f'{name}.untrans.json') as fp:
-        return output.getvalue(), fp.read()
+    codfreq = count_codons(name, ('reads.fastq', None), profile, workers=2, log_format='json')
+    writer.writerows(codfreq['rows'])
+    return output.getvalue(), json.dumps(codfreq['untranslated'])

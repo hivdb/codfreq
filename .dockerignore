@@ -10,8 +10,6 @@ codfreq/__pycache__
 codfreq-js
 **/*.swp
 **/*.swo
-**/*.c
-**/*.so
 **/.DS_Store
 Dockerfile
 .git/
