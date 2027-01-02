@@ -1,9 +1,21 @@
 name: Release image
 
 # Pushes the image to Docker Hub, for users of bin-wrapper/align-all-docker. The
-# website does not use it, see deploy.yml.
+# website does not use it, see deploy.yml. Runs for each change of the image on main.
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - tests/**
+      - cdk/**
+      - lambda-controller/**
+      - profiles/**
+      - bin-wrapper/**
+      - examples/**
+      - .github/workflows/test.yml
+      - .github/workflows/deploy.yml
 
 permissions:
   contents: read

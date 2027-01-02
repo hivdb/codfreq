@@ -1,16 +1,51 @@
 name: Deploy
 
+# Runs for each change of the website on main. Nothing is deployed before a reviewer of
+# the environment "prod" approves the run.
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - tests/**
+      - cdk/tests/**
+      - bin-wrapper/**
+      - examples/**
+      - .github/workflows/test.yml
+      - .github/workflows/release-image.yml
 
 permissions:
   contents: read
   id-token: write
 
-concurrency: deploy
-
 jobs:
+  # A new run contains the changes of the older ones, so only the newest waits for
+  # approval. A deployment that has started is never canceled.
+  supersede:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel older runs that have not started to deploy
+        run: |
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs"
+          for status in waiting pending queued; do
+            gh api "$runs?status=$status&per_page=100" \
+              --jq ".workflow_runs[] | select(.run_number < $GITHUB_RUN_NUMBER) | .id"
+          done | sort -u | while read -r id; do
+            # It may have ended in the meantime
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/cancel" ||
+              echo "::warning::Could not cancel the run $id"
+          done
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   deploy:
+    needs: supersede
+    concurrency: deploy
     # Like the runner on Fargate
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
