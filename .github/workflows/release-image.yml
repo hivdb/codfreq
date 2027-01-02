@@ -7,8 +7,6 @@ on:
 
 permissions:
   contents: read
-  # For the login on Docker Hub, which needs no stored token
-  id-token: write
 
 concurrency: release-image
 
@@ -25,6 +23,8 @@ jobs:
     name: build (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
+    # Has the token of Docker Hub. Its rules on GitHub decide which branch can use it.
+    environment: dockerhub
     steps:
       # Pinned to commits, because this job can push to Docker Hub
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -37,9 +37,8 @@ jobs:
           CODFREQ_IMAGE: hivdb/codfreq-runner:latest
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
-          username: hivdb
-        env:
-          DOCKERHUB_OIDC_CONNECTIONID: ${{ vars.DOCKERHUB_OIDC_CONNECTIONID }}
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Push the image
         run: |
           docker tag "$REPOSITORY:latest" "$REPOSITORY:$GITHUB_SHA-${{ matrix.arch }}"
@@ -50,12 +49,12 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    environment: dockerhub
     steps:
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
-          username: hivdb
-        env:
-          DOCKERHUB_OIDC_CONNECTIONID: ${{ vars.DOCKERHUB_OIDC_CONNECTIONID }}
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Let the tags "latest" and the commit have both architectures
         run: |
           docker buildx imagetools create \

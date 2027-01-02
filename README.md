@@ -242,9 +242,9 @@ places:
   [Docker Hub](https://hub.docker.com/r/hivdb/codfreq-runner) as `latest` and with the
   commit as its tag. To go back, run it again after reverting the changes.
 
-  The workflow signs in with an OIDC connection of the organization `hivdb` on Docker Hub,
-  so no token is stored. The connection trusts only `repo:hivdb/codfreq:ref:refs/heads/main`
-  and can push only to this repository. Its ID is in the variable
-  `DOCKERHUB_OIDC_CONNECTIONID` of the repository on GitHub.
+  The workflow uses the environment `dockerhub` of the repository on GitHub, which must
+  allow only the branch `main`. It has the variable `DOCKERHUB_USERNAME` and the secret
+  `DOCKERHUB_TOKEN`, a personal access token of Docker Hub with the permission to read and
+  write. This token can push to every repository of its owner.
 
 Neither of them does the other.
