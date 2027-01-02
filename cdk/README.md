@@ -22,11 +22,19 @@ An environment that shares the bucket of production must not upload them
 
 ## Deploying
 
-Run the workflow [Deploy](https://github.com/hivdb/codfreq/actions/workflows/deploy.yml).
-It builds the image for arm64, tests it, pushes it with the commit as its tag, and
-deploys the stack. The address of the API is in the summary of the run.
+1. Merge the changes to `main` and wait until its tests pass.
+2. Open the workflow [Deploy](https://github.com/hivdb/codfreq/actions/workflows/deploy.yml),
+   select *Run workflow*, keep the branch `main`, and start it.
+3. The run waits for a reviewer of the environment `prod`. Open it, select
+   *Review deployments*, `prod`, and *Approve and deploy*.
+4. It takes about five minutes: it builds the image for arm64, tests it, pushes it with
+   the commit as its tag, and deploys the stack. The address of the API is in the summary.
+5. Submit a FASTQ file on the website to see that it works.
 
-To go back to an older version, revert the changes on `main` and run the workflow again.
+Tasks that run during the deployment finish with the image they started with.
+
+If a step fails, the website keeps the version it had: CloudFormation takes back what it
+changed. To go back to an older version, revert the changes on `main` and deploy again.
 
 Production is deployed only in this way, so `make cdk-deploy ENV=prod` works only in the
 workflow.
