@@ -1,0 +1,28 @@
+[project]
+name = "codfreq-cdk"
+version = "0.1.0"
+description = "AWS deployment of the CodFreq controller and runner"
+requires-python = ">=3.13"
+dependencies = [
+    "aws-cdk-lib>=2.280",
+    "constructs>=10.0",
+]
+
+[dependency-groups]
+dev = [
+    "flake8",
+    "mypy",
+    "pytest",
+]
+
+[tool.uv]
+package = false
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+files = ["app.py", "github.py", "settings.py", "stack.py"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

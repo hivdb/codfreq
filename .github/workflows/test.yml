@@ -24,6 +24,17 @@ jobs:
           export PATH="$PATH:$HOME/micromamba/envs/programs/bin:$HOME/micromamba/envs/ivar/bin"
           uv run --locked pytest -ra
 
+  cdk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v9.0.0
+      - run: make cdk-test
+      # Needs no AWS account
+      - run: make cdk-synth ENV=prod ARGS="-c image_tag=test --quiet"
+      - run: make cdk-synth ENV=github ARGS=--quiet
+
   image:
     strategy:
       fail-fast: false
