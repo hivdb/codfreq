@@ -84,7 +84,7 @@ The `fastq2codfreq` command can be used offline, although the usage is slightly
 different from the above description. Followings are the differences:
 
 - Docker's installation package, the `fastq2codfreq` script and the alignment
-  profiles can be transfered to the offline server using a portable drive.
+  profiles can be transferred to the offline server using a portable drive.
 - Docker image used by `fastq2codfreq` can be downloaded into a binary file, and
   transfer to the offline server using a portable drive.
   ```bash
@@ -102,7 +102,7 @@ argument `-s`:
 
 ### Advanced usages
 #### Disable auto-pairing FASTQ files
-A flag argument `-m` can be added to `fastq2codfreq` command to dissable
+A flag argument `-m` can be added to `fastq2codfreq` command to disable
 auto-pairing FASTQ files.
 
 ```bash
@@ -181,7 +181,7 @@ under the same folder that includes FASTQ files.
 
 ## Other tools
 
-### Consolidate codon frequency table to amino acid freqency table
+### Consolidate codon frequency table to amino acid frequency table
 
 A script using only the standard Python library is provided to consolidate a
 codon frequency table (.codfreq or .codfreq.gz file) into an amino acid
