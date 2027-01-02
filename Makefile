@@ -9,9 +9,11 @@ login-ecr:
 		--username AWS \
 		--password-stdin 931437602538.dkr.ecr.us-west-2.amazonaws.com
 
-# fastp and minimap2 are only downloaded for x86-64
+# Or linux/arm64. The task definition of production is for amd64.
+PLATFORM ?= linux/amd64
+
 build-runner:
-	@docker build . --platform linux/amd64 -t hivdb/codfreq-runner:latest
+	@docker build . --platform $(PLATFORM) -t hivdb/codfreq-runner:latest
 
 release-runner: build-runner login-ecr deploy-profiles
 	@docker push hivdb/codfreq-runner:latest
