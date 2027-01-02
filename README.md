@@ -233,18 +233,19 @@ CODFREQ_IMAGE=hivdb/codfreq-runner:latest uv run pytest -m pipeline
 The website and the `fastq2codfreq` command use the same image, but get it from different
 places:
 
-- **Website**: merge to `main`, then run the workflow
+- **Website**: merge to `main`, then approve the run of the workflow
   [Deploy](https://github.com/hivdb/codfreq/actions/workflows/deploy.yml). See
   [`cdk/README.md`](https://github.com/hivdb/codfreq/blob/main/cdk/README.md#deploying).
-- **`fastq2codfreq`**: merge to `main`, then run the workflow
-  [Release image](https://github.com/hivdb/codfreq/actions/workflows/release-image.yml).
-  It builds and tests the image for x86-64 and arm64, and pushes it to
-  [Docker Hub](https://hub.docker.com/r/hivdb/codfreq-runner) as `latest` and with the
-  commit as its tag. To go back, run it again after reverting the changes.
+- **`fastq2codfreq`**: merge to `main`. The workflow
+  [Release image](https://github.com/hivdb/codfreq/actions/workflows/release-image.yml)
+  starts by itself, without an approval. It builds and tests the image for x86-64 and
+  arm64, and pushes it to [Docker Hub](https://hub.docker.com/r/hivdb/codfreq-runner) as
+  `latest` and with the commit as its tag. To go back, revert the changes on `main`.
 
   The workflow uses the environment `dockerhub` of the repository on GitHub, which must
   allow only the branch `main`. It has the variable `DOCKERHUB_USERNAME` and the secret
   `DOCKERHUB_TOKEN`, a personal access token of Docker Hub with the permission to read and
   write. This token can push to every repository of its owner.
 
-Neither of them does the other.
+Both start only if the merge changes files that matter to them, so not for documentation or
+tests. They can also be started by hand with *Run workflow*.

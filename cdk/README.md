@@ -22,11 +22,14 @@ An environment that shares the bucket of production must not upload them
 
 ## Deploying
 
-1. Merge the changes to `main` and wait until its tests pass.
-2. Open the workflow [Deploy](https://github.com/hivdb/codfreq/actions/workflows/deploy.yml),
-   select *Run workflow*, keep the branch `main`, and start it.
+1. Merge the changes to `main`. This starts the workflow
+   [Deploy](https://github.com/hivdb/codfreq/actions/workflows/deploy.yml), except for
+   changes of only documentation or tests. To start it by hand, select *Run workflow*
+   and keep the branch `main`.
+2. Wait until the tests of `main` pass. The workflow does not check this.
 3. The run waits for a reviewer of the environment `prod`. Open it, select
-   *Review deployments*, `prod`, and *Approve and deploy*.
+   *Review deployments*, `prod`, and *Approve and deploy*. To leave the website as it is,
+   do nothing: the next run replaces the one that waits, and contains its changes.
 4. It takes about five minutes: it builds the image for arm64, tests it, pushes it with
    the commit as its tag, and deploys the stack. The address of the API is in the summary.
 5. Submit a FASTQ file on the website to see that it works.
