@@ -1,0 +1,63 @@
+name: Release image
+
+# Pushes the image to Docker Hub, for users of bin-wrapper/align-all-docker. The
+# website does not use it, see deploy.yml.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: release-image
+
+env:
+  REPOSITORY: hivdb/codfreq-runner
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - {arch: amd64, runner: ubuntu-24.04}
+          - {arch: arm64, runner: ubuntu-24.04-arm}
+    name: build (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    # Has the token of Docker Hub. Its rules on GitHub decide which branch can use it.
+    environment: dockerhub
+    steps:
+      # Pinned to commits, because this job can push to Docker Hub
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Build and test the image
+        run: |
+          make build-runner PLATFORM=linux/${{ matrix.arch }}
+          uv run --locked pytest -m pipeline -ra
+        env:
+          CODFREQ_IMAGE: hivdb/codfreq-runner:latest
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Push the image
+        run: |
+          docker tag "$REPOSITORY:latest" "$REPOSITORY:$GITHUB_SHA-${{ matrix.arch }}"
+          docker push "$REPOSITORY:$GITHUB_SHA-${{ matrix.arch }}"
+
+  # Only if the tests passed on both architectures
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: dockerhub
+    steps:
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Let the tags "latest" and the commit have both architectures
+        run: |
+          docker buildx imagetools create \
+            --tag "$REPOSITORY:latest" --tag "$REPOSITORY:$GITHUB_SHA" \
+            "$REPOSITORY:$GITHUB_SHA-amd64" "$REPOSITORY:$GITHUB_SHA-arm64"
+          docker buildx imagetools inspect "$REPOSITORY:latest" | tee -a "$GITHUB_STEP_SUMMARY"
