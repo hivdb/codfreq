@@ -38,8 +38,8 @@ def get_environment(template: Template) -> dict[str, object]:
 def test_nothing_shared_is_created(template: Template) -> None:
     """Deleting the stack must not touch data or the network"""
     services = {one['Type'].split('::')[1] for one in template.to_json()['Resources'].values()}
-    # The last one uploads the profiles
-    assert services - {'CDKBucketDeployment'} == {'ApiGateway', 'ECS', 'IAM', 'Lambda', 'Logs'}
+    # These upload the profiles and change the domain
+    assert services - {'CDKBucketDeployment', 'AWS'} == {'ApiGateway', 'ECS', 'IAM', 'Lambda', 'Logs'}
     template.resource_count_is('AWS::ECS::Cluster', 0)
 
 
@@ -85,6 +85,36 @@ def test_permissions(template: Template) -> None:
     assert not [one for one in actions if '*' in one or 'Delete' in one]
     needed = {'ecs:RunTask', 'ecs:DescribeTasks', 'iam:PassRole', 'logs:GetLogEvents'}
     assert needed | {'s3:ListBucket', 's3:GetObject', 's3:PutObject'} <= actions
+
+
+def test_domain_points_to_the_api() -> None:
+    """Only the target of the mapping changes, and nothing happens when the stack is deleted"""
+    template = Template.from_stack(CodFreqStack(cdk.App(), 'Stack', load_settings('prod')))
+    ((_, resource),) = template.find_resources('Custom::AWS').items()
+    ((api, _),) = template.find_resources('AWS::ApiGateway::RestApi').items()
+    ((stage, _),) = template.find_resources('AWS::ApiGateway::Stage').items()
+    properties = resource['Properties']
+    assert 'Delete' not in properties and properties['Create'] == properties['Update']
+    # The reference to the stage also makes sure that it exists before
+    text = ''.join(
+        one if isinstance(one, str) else f"<{one['Ref']}>" for one in properties['Create']['Fn::Join'][1]
+    )
+    call = json.loads(text)
+    assert (call['service'], call['action']) == ('APIGateway', 'updateBasePathMapping')
+    assert call['parameters'] == {
+        'domainName': 'codfreq-api.hivdb.org',
+        'basePath': '(none)',
+        'patchOperations': [
+            {'op': 'replace', 'path': '/restapiId', 'value': f'<{api}>'},
+            {'op': 'replace', 'path': '/stage', 'value': f'<{stage}>'},
+        ],
+    }
+
+
+def test_domain_is_optional() -> None:
+    settings = load_settings('prod', domain='')
+    template = Template.from_stack(CodFreqStack(cdk.App(), 'Stack', settings))
+    template.resource_count_is('Custom::AWS', 0)
 
 
 def test_browser_can_read_errors(template: Template) -> None:
