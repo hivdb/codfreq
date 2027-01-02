@@ -38,6 +38,8 @@ class Settings:
     #: Replace the profiles in the bucket with those of this repository. An
     #: environment that shares the bucket of production must not do this.
     upload_profiles: bool = False
+    #: Existing custom domain of API Gateway to point to the API of this stack
+    domain: str = ''
 
     def __post_init__(self) -> None:
         """Find mistakes before the deployment does.
@@ -46,6 +48,8 @@ class Settings:
         """
         for one in fields(self):
             value = getattr(self, one.name)
+            if value == one.default:
+                continue
             expected = list if one.type == list[str] else one.type
             if type(value) is not expected or value in ('', []):
                 raise ValueError(f'invalid value of {one.name}: {value!r}')

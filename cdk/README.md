@@ -56,32 +56,26 @@ The rules of step 2 are important. A job in this environment can deploy any
 stack with the rights of `cdk bootstrap`, by default those of an administrator. Without
 the rule for branches, everyone who can push a branch to this repository has them.
 
-## Moving production to this stack
+## The address of the API
 
-The new resources have other names, so they exist beside the old ones. Until step 4 the
-website uses the old controller.
+The website uses `codfreq-api.hivdb.org` (`domain` in `environments/prod.toml`), which was
+made by hand before this stack. The first deployment with this setting points it to the API
+of the stack. From then on, each deployment changes what the website uses at once.
 
-1. Deploy. The old runner reads the same profiles, so they must fit it too.
-2. Try the new `ApiUrl`, with a good and a damaged FASTQ file. Example:
-   `curl -d '{}' <ApiUrl>create-task`.
-3. Note the present target of `codfreq-api.hivdb.org`, it is needed to go back:
+The controller and the runner from before this stack still exist, with other names. To go
+back to them, point the domain to the old API, either in the console (API Gateway, Custom
+domain names, API mappings) or with:
 
-   ```bash
-   aws apigateway get-base-path-mappings --region us-west-2 --domain-name codfreq-api.hivdb.org
-   ```
+```bash
+aws apigateway update-base-path-mapping --region us-west-2 \
+  --domain-name codfreq-api.hivdb.org --base-path '(none)' \
+  --patch-operations op=replace,path=/restapiId,value=<ID> op=replace,path=/stage,value=<stage>
+```
 
-4. When no task is running, point the domain to the new API. The ID is the first
-   part of `ApiUrl`. The controller cannot follow tasks that the old one started;
-   finished tasks still open, they are in the same bucket.
+A later deployment does not undo this. Use the same command with the ID in `ApiUrl` and the
+stage `prod`.
 
-   ```bash
-   aws apigateway update-base-path-mapping --region us-west-2 \
-     --domain-name codfreq-api.hivdb.org --base-path '(none)' \
-     --patch-operations op=replace,path=/restapiId,value=<ID> op=replace,path=/stage,value=prod
-   ```
-
-To go back, run the last command with the values of step 3.
-
-From then on, a deployment changes what the website uses at once.
+Each controller knows only the tasks that it started itself while they run. Finished tasks
+open with both, they are in the same bucket. The old runner reads the same profiles.
 
 After some weeks, remove the old function, API and task definition by hand.

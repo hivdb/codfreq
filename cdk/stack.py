@@ -11,6 +11,7 @@ from aws_cdk import aws_lambda as lambda_
 from aws_cdk import aws_logs as logs
 from aws_cdk import aws_s3 as s3
 from aws_cdk import aws_s3_deployment as s3_deployment
+from aws_cdk import custom_resources as cr
 from constructs import Construct
 
 from settings import Settings
@@ -41,7 +42,9 @@ class CodFreqStack(cdk.Stack):
         log_group = self._create_log_group('RunnerLogs', f'/ecs/{settings.name_prefix}-runner')
         task = self._create_runner(log_group)
         controller = self._create_controller(task, log_group)
-        self._create_api(controller)
+        api = self._create_api(controller)
+        if settings.domain:
+            self._point_domain(settings.domain, api)
         if settings.upload_profiles:
             # First, so that nothing else changes if the upload fails
             profiles = self._upload_profiles()
@@ -180,7 +183,7 @@ class CodFreqStack(cdk.Stack):
         )
         return controller
 
-    def _create_api(self, controller: lambda_.Function) -> None:
+    def _create_api(self, controller: lambda_.Function) -> apigateway.RestApi:
         cors = apigateway.CorsOptions(
             allow_origins=['*'],
             allow_methods=['POST', 'OPTIONS'],
@@ -210,4 +213,34 @@ class CodFreqStack(cdk.Stack):
                     'Access-Control-Allow-Headers': f"'{','.join(apigateway.Cors.DEFAULT_HEADERS)}'",
                 },
             )
-        cdk.CfnOutput(self, 'ApiUrl', value=api.url, description='Address for the website')
+        cdk.CfnOutput(self, 'ApiUrl', value=api.url, description='Address of the API without the domain')
+        return api
+
+    def _point_domain(self, domain: str, api: apigateway.RestApi) -> None:
+        """Let an existing domain use the API of this stack.
+
+        The domain and its mapping are older than the stack. CloudFormation can't create
+        a mapping that exists, and without it the website would not work, so this changes
+        only its target. Deleting the stack does not change it again.
+        """
+        operations = [
+            {'op': 'replace', 'path': '/restapiId', 'value': api.rest_api_id},
+            {'op': 'replace', 'path': '/stage', 'value': api.deployment_stage.stage_name},
+        ]
+        mappings = f'arn:{self.partition}:apigateway:{self.region}::/domainnames/{domain}/basepathmappings/*'
+        cr.AwsCustomResource(
+            self,
+            'Domain',
+            # Also runs when the resource is created
+            on_update=cr.AwsSdkCall(
+                service='APIGateway',
+                action='updateBasePathMapping',
+                parameters={'domainName': domain, 'basePath': '(none)', 'patchOperations': operations},
+                physical_resource_id=cr.PhysicalResourceId.of(domain),
+            ),
+            policy=cr.AwsCustomResourcePolicy.from_statements(
+                [iam.PolicyStatement(actions=['apigateway:PATCH'], resources=[mappings])]
+            ),
+            install_latest_aws_sdk=False,
+            log_group=self._create_log_group('DomainLogs', f'/{self.settings.name_prefix}Domain'),
+        )

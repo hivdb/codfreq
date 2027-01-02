@@ -16,3 +16,5 @@ runner_disk = 200
 log_retention_days = 30
 protect = true
 upload_profiles = true
+# The address that the website uses
+domain = "codfreq-api.hivdb.org"
