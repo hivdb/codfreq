@@ -10,10 +10,6 @@ PLATFORM ?= linux/amd64
 build-runner:
 	@docker build . --platform $(PLATFORM) -t hivdb/codfreq-runner:latest
 
-# For users of Docker Hub (bin-wrapper/align-all-docker). The workflow "Deploy" deploys CodFreq.
-release-runner: build-runner
-	@docker push hivdb/codfreq-runner:latest
-
 debug-runner:
 	@docker run -it --rm \
 		--volume $(PWD)/local:/local:rw \

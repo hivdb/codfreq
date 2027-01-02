@@ -39,8 +39,9 @@ changed. To go back to an older version, revert the changes on `main` and deploy
 Production is deployed only in this way, so `make cdk-deploy ENV=prod` works only in the
 workflow.
 
-The image `latest` on Docker Hub is not part of this. `make release-runner` pushes it, for
-users of `bin-wrapper/align-all-docker`.
+The image `latest` on Docker Hub is not part of this. The workflow
+[Release image](https://github.com/hivdb/codfreq/actions/workflows/release-image.yml) pushes
+it, for users of `bin-wrapper/align-all-docker`.
 
 To see the changes before a deployment, with `uv`, Node.js and AWS credentials:
 
